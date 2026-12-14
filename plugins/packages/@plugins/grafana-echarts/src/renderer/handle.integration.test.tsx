@@ -683,3 +683,108 @@ describe('the toolbar', () => {
     expect(within(start).getByRole('button')).toBeEnabled();
   });
 });
+
+describe('the end of the toolbar', () => {
+  const chartBox = (el: HTMLElement) => (el.firstElementChild as HTMLElement).lastElementChild as HTMLElement;
+  const endOf = (el: HTMLElement) => within(el).queryByTestId('renderer-toolbar-end');
+  const following = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  function appElement(label = 'Save'): HTMLElement {
+    const element = document.createElement('div');
+    element.id = `app-${label}`;
+    element.innerHTML = `<button type="button">${label}</button>`;
+    return element;
+  }
+
+  // contract-rule: renderer.113
+  // contract-rule: delivery.41
+  it('puts toolbarEnd after Refresh and toolbarStart before the time picker, and keeps the width of toolbarEnd', async () => {
+    const start = appElement('Chart');
+    const end = appElement();
+    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, toolbarEnd: end, onRefresh: jest.fn() });
+    await waitForState(el, 'ready');
+    const refresh = within(el).getByRole('button', { name: /refresh/i });
+    const picker = within(el).getByTestId(/TimePicker Open Button/i);
+    expect(following(start, picker)).toBe(true);
+    expect(following(refresh, end)).toBe(true);
+    expect(endOf(el)).toHaveStyle({ flexShrink: '0', flexGrow: '0' });
+  });
+
+  // contract-rule: renderer.114
+  // contract-rule: delivery.41
+  it('takes no height with no onRefresh while both elements are empty, and shows for a child of toolbarEnd', async () => {
+    const start = document.createElement('div');
+    const end = document.createElement('div');
+    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, toolbarEnd: end });
+    await waitForState(el, 'ready');
+    expect(endOf(el)).toBeNull();
+    expect(chartBox(el).style.height).toBe('300px');
+
+    act(() => end.appendChild(document.createElement('button')));
+    await waitFor(() => expect(endOf(el)?.contains(end)).toBe(true));
+    expect(chartBox(el).style.height).toBe(`${300 - TOOLBAR_HEIGHT_PX}px`);
+
+    act(() => end.replaceChildren());
+    await waitFor(() => expect(endOf(el)).toBeNull());
+    expect(chartBox(el).style.height).toBe('300px');
+  });
+
+  // contract-rule: renderer.114
+  // contract-rule: delivery.41
+  it.each([
+    ['prometheus-line', 'ready'],
+    ['no-data', 'no-data'],
+    ['error-invalid-spec', 'error'],
+    ['error-all-queries-failed', 'error'],
+  ] as const)('shows toolbarEnd in the state of %s, with and with no onRefresh', async (set, state) => {
+    for (const onRefresh of [undefined, jest.fn()]) {
+      const end = appElement();
+      const { el } = draw(fixtureSpec(set), { toolbarEnd: end, onRefresh });
+      await waitForState(el, state);
+      expect(endOf(el)?.contains(end)).toBe(true);
+    }
+  });
+
+  // contract-rule: renderer.114
+  // contract-rule: delivery.41
+  it('keeps toolbarEnd after update, and takes it out on destroy with no change', async () => {
+    const end = appElement();
+    const { el, handle } = draw(fixtureSpec('prometheus-line'), { toolbarEnd: end });
+    await waitForState(el, 'ready');
+    act(() => handle.update(fixtureSpec('no-data')));
+    await waitForState(el, 'no-data');
+    expect(endOf(el)?.contains(end)).toBe(true);
+    act(() => handle.destroy());
+    expect(end.parentNode).toBeNull();
+    expect(end.attributes).toHaveLength(1);
+    expect(end.textContent).toBe('Save');
+  });
+
+  // contract-rule: renderer.114
+  // contract-rule: delivery.41
+  it('takes a null toolbarEnd as no element, and does not use one that is not an element', async () => {
+    const empty = draw(fixtureSpec('prometheus-line'), { toolbarEnd: null });
+    await waitForState(empty.el, 'ready');
+    expect(consoleError).not.toHaveBeenCalledWith('grafana-viz:', expect.anything());
+
+    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarEnd: 'save' as unknown as HTMLElement });
+    await waitForState(el, 'ready');
+    expect(endOf(el)).toBeNull();
+    expect(chartBox(el).style.height).toBe('300px');
+    expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
+  });
+
+  // contract-rule: renderer.115
+  // contract-rule: delivery.41
+  it('uses an element given as toolbarStart and toolbarEnd at the start only, and writes the error', async () => {
+    const both = appElement();
+    let drawn: ReturnType<typeof draw> | undefined;
+    expect(
+      () => (drawn = draw(fixtureSpec('prometheus-line'), { toolbarStart: both, toolbarEnd: both }))
+    ).not.toThrow();
+    await waitForState(drawn!.el, 'ready');
+    expect(within(drawn!.el).getByTestId('renderer-toolbar-start').contains(both)).toBe(true);
+    expect(endOf(drawn!.el)).toBeNull();
+    expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
+  });
+});
