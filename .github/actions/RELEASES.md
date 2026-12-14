@@ -122,12 +122,14 @@ for each config:
 
   | panel | scopes |
   |---|---|
-  | `grafana-relations-panel` | `relations`, `echarts`, `ECharts`, `deps` |
-  | `grafana-echartsparttowhole-panel` | `parttowhole`, `part-to-whole`, `pie`, `echarts`, `ECharts`, `deps` |
+  | `grafana-relations-panel` | `relations`, `echarts`, `build`, `deps` |
+  | `grafana-echartsparttowhole-panel` | `parttowhole`, `part-to-whole`, `pie`, `echarts`, `build`, `deps` |
 
   The scope must be the same text, with the same case. A commit with another scope (`fix(gauge)`) is not in
   the panel changelog, and commits of only such scopes open no release PR. So give a change in shared code
-  that a panel ships the scope `echarts`, not the scope of the chart type it was made for. `deps` is the
+  that a panel ships the scope `echarts`, not the scope of the chart type it was made for; a change to the
+  standalone build tooling that both panels ship uses the scope `build`. The scopes are lowercase, and
+  `.github/scripts/pr-title.sh` rejects a `feat` or `fix` title with an uppercase scope. `deps` is the
   scope that Renovate gives to an update of a runtime dependency (`fix(deps): ...`). Four limits:
   - Renovate gives a security update the title `fix(security/<severity>/<path>): ...`. That scope is not
     in the list. Change the scope of the PR title to `deps` before the merge.

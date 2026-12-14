@@ -14,6 +14,13 @@ if [ "${BYPASS:-false}" = true ]; then
 	exit 0
 fi
 
+# A panel changelog matches a scope case-sensitively, and the scopes it shows
+# are lowercase. release-please never matches `feat(ECharts)`.
+if [[ "${PR_TITLE:?PR_TITLE is not set}" =~ ^(feat|fix)\([^()]*[A-Z][^()]*\)!?: ]]; then
+	echo "::error::The scope of a feat or fix PR title must be lowercase, so release-please can match it to a panel changelog. Write 'feat(echarts): ...', not 'feat(ECharts): ...'. Then squash-merge, which uses the PR title as the commit message. To leave the change out of the changelog on purpose, add the no-changelog label. See .github/actions/RELEASES.md."
+	exit 1
+fi
+
 # feat and fix need a scope: a panel changelog shows only some scopes, so a
 # feat or fix with no scope would be in no panel changelog.
 pattern='^((feat|fix)\([^()]+\)|(docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?)!?: [^ ]'

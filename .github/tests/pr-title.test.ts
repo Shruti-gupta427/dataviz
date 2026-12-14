@@ -41,6 +41,16 @@ describe('scripts/pr-title.sh', () => {
 		});
 	}
 
+	// A panel changelog matches a scope case-sensitively, so an uppercase scope matches no panel.
+	for (const title of ['feat(ECharts): add the panel', 'fix(ECharts)!: drop the option']) {
+		test(`fails "${title}" and asks for a lowercase scope`, () => {
+			const script = check(title);
+			assert.equal(script.status, 1);
+			assert.match(script.stdout, /^::error::.*lowercase.*release-please/);
+			assert.ok(!script.stdout.includes(title), 'the title must not be printed');
+		});
+	}
+
 	// The script has its own copy of the type list.
 	test('passes every type in release-please-config.json', () => {
 		const config = JSON.parse(readFileSync(join(REPO, 'release-please-config.json'), 'utf8'));

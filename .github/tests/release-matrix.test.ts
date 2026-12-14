@@ -296,12 +296,20 @@ describe('one release-please config for each plugin', () => {
 		type Section = { section: string; type: string; scope?: string };
 		const unscoped = (config: Record<string, Section[]>) =>
 			config['changelog-sections'].filter((entry) => !entry.scope).map(({ section, type }) => ({ section, type }));
-		const scopes = (config: Record<string, Section[]>, type: string) =>
-			config['changelog-sections'].filter((entry) => entry.scope && entry.type === type).map((entry) => entry.scope);
+		const scopes = (config: Record<string, Section[]>, type: string): string[] =>
+			config['changelog-sections'].flatMap((entry) => (entry.scope && entry.type === type ? [entry.scope] : []));
 		for (const config of configs) {
 			assert.deepEqual(unscoped(config), unscoped(configs[0]));
 			// A scope with feat and no fix (or the reverse) would drop half of its entries.
 			assert.deepEqual(scopes(config, 'feat'), scopes(config, 'fix'));
+			// The standalone build tooling ships in both panels, so each panel config shows its scope.
+			if (scopes(config, 'feat').length > 0) {
+				assert.ok(scopes(config, 'feat').includes('build'), 'a panel config must show the build scope');
+			}
+			// The title check rejects an uppercase scope, so no config lists one.
+			for (const scope of scopes(config, 'feat')) {
+				assert.equal(scope, scope.toLowerCase(), `the scope ${scope} must be lowercase`);
+			}
 			// The first entry that matches a commit wins. So the entry with no scope must come after the
 			// scoped ones, or it takes every commit, and it must be hidden, or it shows every commit.
 			const sections: Array<Section & { hidden?: boolean }> = config['changelog-sections'];
