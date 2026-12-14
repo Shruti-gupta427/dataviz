@@ -86,8 +86,10 @@ The other series options are not panel options. The Grafana color scheme owns th
 
 ### Drill down
 
-- **Treemap.** A click on the header of a parent node zooms to it. The breadcrumb zooms out. The view root is view
-  state only and is not saved.
+- **Treemap.** A click on the header of a parent node zooms to it. After a drill down, the breadcrumb starts with
+  "All"; a click on it goes back to the top level. The top level has no breadcrumb. The breadcrumb shows only while
+  the data has the drilled-down node; when a refresh removes it, the chart shows the top level without a breadcrumb.
+  The view root is view state only and is not saved.
 - **Sunburst.** No drill down (grafana/dataviz#727).
 
 ## Standard (field-config) options
@@ -134,8 +136,6 @@ flat frame. A by-value color scheme comes from the value field of the first fram
   levels.
 - **Label text can overlap on a small node** (grafana/dataviz#740). The text of a thin sunburst arc or of an inner
   ring can go across the arcs. A small treemap tile cuts its label with `...`. Use one or two parts on a small panel.
-- **The treemap breadcrumb shows an empty button at the top level** (grafana/dataviz#741). After a drill down, the
-  empty first item goes back to the top level.
 - **The color is the size.** The first number field gives the size and the by-value color. A second number field for
   the color is in grafana/dataviz#726.
 - **Tooltip percent.** "Of total" is the share of the visible top-level nodes. "Of parent" is the share of the parent
@@ -146,13 +146,13 @@ flat frame. A by-value color scheme comes from the value field of the first fram
 High-level [ECharts option](https://echarts.apache.org/en/option.html) components that this module uses. See
 [echarts.ts](../../lib/echarts/echarts.ts) for the registered runtime surface.
 
-| ECharts API                             | Status          | Notes                                                                                                     |
-| --------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------- |
-| `series-treemap`                        | Supported       | `upperLabel` headers, `breadcrumb`, `leafDepth`, `sort`. `roam` and the ECharts `nodeClick` zoom are off. |
-| `series-sunburst`                       | Partial         | `sort`. No `levels`, no `nodeClick` drill down.                                                           |
-| `series-tree`                           | Not implemented | One root for each series, and the value does not set the size. See data-plane/hierarchy.md.               |
-| `tooltip`                               | Supported       | Content from a React `@grafana/ui` `VizTooltip` overlay: value, self, percent of total and parent.        |
-| `legend`                                | Not used        | The Grafana DOM legend lists the top-level nodes.                                                         |
-| `visualMap`, `levels[].visualDimension` | Not implemented | Node colors come from the Grafana color scheme.                                                           |
-| `label.formatter`                       | Supported       | The Labels option: name, value and percent. Also `upperLabel.formatter` for the treemap headers.          |
-| `animation`                             | Partial         | Off by default, as in each family.                                                                        |
+| ECharts API                             | Status          | Notes                                                                                                                        |
+| --------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `series-treemap`                        | Supported       | `upperLabel` headers, `breadcrumb` after a drill down, `leafDepth`, `sort`. `roam` and the ECharts `nodeClick` zoom are off. |
+| `series-sunburst`                       | Partial         | `sort`. No `levels`, no `nodeClick` drill down.                                                                              |
+| `series-tree`                           | Not implemented | One root for each series, and the value does not set the size. See data-plane/hierarchy.md.                                  |
+| `tooltip`                               | Supported       | Content from a React `@grafana/ui` `VizTooltip` overlay: value, self, percent of total and parent.                           |
+| `legend`                                | Not used        | The Grafana DOM legend lists the top-level nodes.                                                                            |
+| `visualMap`, `levels[].visualDimension` | Not implemented | Node colors come from the Grafana color scheme.                                                                              |
+| `label.formatter`                       | Supported       | The Labels option: name, value and percent. Also `upperLabel.formatter` for the treemap headers.                             |
+| `animation`                             | Partial         | Off by default, as in each family.                                                                                           |

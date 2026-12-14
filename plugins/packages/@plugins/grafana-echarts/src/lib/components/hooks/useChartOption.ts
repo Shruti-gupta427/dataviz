@@ -15,7 +15,7 @@ import {
   type RelationsViewState,
 } from 'lib/echarts/relations/options/view';
 import { applyForceLayoutHoverFade } from 'lib/echarts/relations/forceHoverFade';
-import { restoreTreemapRoot } from 'lib/echarts/treemapDrillDown';
+import { applyTreemapBreadcrumb, restoreTreemapRoot } from 'lib/echarts/treemapDrillDown';
 import { DISABLE_TIME_BRUSH_ACTION, ENABLE_TIME_BRUSH_ACTION } from 'lib/echarts/timeBrush';
 import { getTooltipTrigger } from 'lib/echarts/tooltip/option';
 import { type TooltipSink } from 'lib/echarts/tooltip/types';
@@ -39,7 +39,7 @@ interface Options {
   /** Keeps an interacted Relations view while empty states replace the chart. */
   relationsViewRef: RefObject<InteractedRelationsView | undefined>;
   /** The node id of the treemap view root after a drill down (`useTreemapDrillDown`). */
-  treemapRootRef?: RefObject<string | undefined>;
+  treemapRoot?: string;
   /** The live state of the chart instance that this instance replaced. */
   replacedStateRef?: RefObject<ReplacedChartState | undefined>;
 }
@@ -112,7 +112,7 @@ export function useChartOption(
     tooltipSink,
     reportTooltipTrigger,
     relationsViewRef,
-    treemapRootRef,
+    treemapRoot,
     replacedStateRef,
   }: Options
 ): void {
@@ -210,6 +210,8 @@ export function useChartOption(
       return;
     }
 
+    applyTreemapBreadcrumb(option, treemapRoot);
+
     const retained = relationsViewRef.current;
     if (retained != null && retained.variant === variant && retained.view != null) {
       applyRelationsView(option, retained.view);
@@ -254,7 +256,6 @@ export function useChartOption(
       chart.dispatchAction(brushAction.current);
     }
     // `notMerge` also resets the treemap view root, so set the drilled-down root again.
-    const treemapRoot = treemapRootRef?.current;
     if (treemapRoot != null) {
       restoreTreemapRoot(chart, option, treemapRoot);
     }
@@ -270,7 +271,7 @@ export function useChartOption(
     reportTooltipTrigger,
     replacedStateRef,
     sizeKey,
-    treemapRootRef,
+    treemapRoot,
     variant,
   ]);
 }
