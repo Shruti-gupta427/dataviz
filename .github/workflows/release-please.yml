@@ -351,11 +351,12 @@ jobs:
   # main: release-reference-regex makes the tag a release reference, so cd.yml
   # publishes the plugin.json version with no +<commit> suffix, and the
   # commit is the tagged one even if main has moved on. trigger-argo then
-  # bumps the provisioned version in deployment_tools for dev and ops (staging
-  # wave); those PRs auto-merge once their CI passes, so merging the release
-  # PR is the only approval. It waits for build, so a release that fails to
-  # build, sign or validate is not published. cd.yml builds and signs again
-  # from the same commit; the catalog gets its zip, the GitHub release ours.
+  # bumps the provisioned version in the internal deploy configuration for dev
+  # and ops (staging wave); those PRs auto-merge once their CI passes, so
+  # merging the release PR is the only approval. It waits for build, so a
+  # release that fails to build, sign or validate is not published. cd.yml
+  # builds and signs again from the same commit; the catalog gets its zip, the
+  # GitHub release ours.
   publish:
     name: Publish ${{ needs.release-please.outputs.relations-tag }} to dev and ops
     needs: [release-please, build]
