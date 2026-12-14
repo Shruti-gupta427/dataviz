@@ -33,3 +33,22 @@ describe('standard Color option', () => {
     );
   });
 });
+
+describe('relations color controls', () => {
+  it.each([
+    ['thresholds', true, true],
+    ['continuous-GrYlRd', false, true],
+    ['palette-classic', false, false],
+    ['fixed', false, false],
+  ] as const)('shows the applicable controls for %s', (mode, thresholds, domain) => {
+    const context = { data: [], fieldConfig: { defaults: { color: { mode } }, overrides: [] } };
+    expect(RELATIONS_FIELD_OPTIONS.thresholds.showIf({}, [], [], context)).toBe(thresholds);
+    for (const option of [
+      RELATIONS_FIELD_OPTIONS.min,
+      RELATIONS_FIELD_OPTIONS.max,
+      RELATIONS_FIELD_OPTIONS.fieldMinMax,
+    ]) {
+      expect(option.showIf?.({}, [], [], context)).toBe(domain);
+    }
+  });
+});
