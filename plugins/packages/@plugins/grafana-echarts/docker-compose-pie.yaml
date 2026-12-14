@@ -3,6 +3,8 @@ services:
     extends:
       file: .config/docker-compose-base.yaml
       service: grafana
+    # The base compose defaults to Grafana 13.0.2. Every stack of the package
+    # overrides it; a .env file or the environment can still set GRAFANA_VERSION.
     build:
       args:
         grafana_version: ${GRAFANA_VERSION:-13.3.0}

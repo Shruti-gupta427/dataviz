@@ -287,13 +287,38 @@ describe('one release-please config for each plugin', () => {
 
 	// release-please has no shared config, and a merged release PR with one config's pending label stops that
 	// config from opening release PRs. So the sections are copies, and no two configs have the same labels.
+	// A panel config also lists feat and fix once for each commit scope its changelog shows.
 	test('the configs of this repo have the same changelog sections and their own labels', () => {
 		const workflow = readFileSync(join(REPO, '.github/workflows/release-please.yml'), 'utf8');
 		const files = [...new Set(workflow.match(/release-please-config[\w.-]*\.json/g))];
 		assert.equal(files.length, 3, files.join(' '));
 		const configs = files.map((file) => JSON.parse(readFileSync(join(REPO, file), 'utf8')));
+		type Section = { section: string; type: string; scope?: string };
+		const unscoped = (config: Record<string, Section[]>) =>
+			config['changelog-sections'].filter((entry) => !entry.scope).map(({ section, type }) => ({ section, type }));
+		const scopes = (config: Record<string, Section[]>, type: string): string[] =>
+			config['changelog-sections'].flatMap((entry) => (entry.scope && entry.type === type ? [entry.scope] : []));
 		for (const config of configs) {
-			assert.deepEqual(config['changelog-sections'], configs[0]['changelog-sections']);
+			assert.deepEqual(unscoped(config), unscoped(configs[0]));
+			// A scope with feat and no fix (or the reverse) would drop half of its entries.
+			assert.deepEqual(scopes(config, 'feat'), scopes(config, 'fix'));
+			// The standalone build tooling ships in both panels, so each panel config shows its scope.
+			if (scopes(config, 'feat').length > 0) {
+				assert.ok(scopes(config, 'feat').includes('build'), 'a panel config must show the build scope');
+			}
+			// The title check rejects an uppercase scope, so no config lists one.
+			for (const scope of scopes(config, 'feat')) {
+				assert.equal(scope, scope.toLowerCase(), `the scope ${scope} must be lowercase`);
+			}
+			// The first entry that matches a commit wins. So the entry with no scope must come after the
+			// scoped ones, or it takes every commit, and it must be hidden, or it shows every commit.
+			const sections: Array<Section & { hidden?: boolean }> = config['changelog-sections'];
+			for (const type of scopes(config, 'feat').length > 0 ? ['feat', 'fix'] : []) {
+				const rest = sections.findIndex((entry) => !entry.scope && entry.type === type);
+				const lastScoped = sections.map((entry) => Boolean(entry.scope) && entry.type === type).lastIndexOf(true);
+				assert.ok(rest > lastScoped, `${type}: the entry with no scope must come after the scoped entries`);
+				assert.equal(sections[rest].hidden, true, `${type}: the entry with no scope must be hidden`);
+			}
 		}
 		for (const key of ['label', 'release-label']) {
 			const labels = configs.map((config) => config[key]);
@@ -321,7 +346,7 @@ test('preserves discovered standalone arguments through the release build', (t) 
   } });
   assert.equal(build.status, 0, build.stderr);
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
-    'turbo run build --filter @plugins/grafana-echarts^... --summarize',
+    'run build --filter @plugins/grafana-echarts^... --summarize',
     '--filter @plugins/grafana-echarts run build:standalone grafana-relations-panel',
   ]);
 });
@@ -333,5 +358,3 @@ test('preserves positional arguments for artifact releases', (t) => {
   assert.equal(matrix.status, 0, matrix.stderr);
   assert.deepEqual(matrix.artifacts[0].args, ['--profile']);
 });
-
-// Unregistered packages must not reach signing, attachment, or catalog publishing.

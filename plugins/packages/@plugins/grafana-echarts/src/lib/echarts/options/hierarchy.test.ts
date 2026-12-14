@@ -9,7 +9,13 @@ import {
   getFieldColorMode,
   toDataFrame,
 } from '@grafana/data';
-import { LegendDisplayMode, TooltipDisplayMode, type VizLegendOptions, type VizTooltipOptions } from '@grafana/schema';
+import {
+  LegendDisplayMode,
+  SortOrder,
+  TooltipDisplayMode,
+  type VizLegendOptions,
+  type VizTooltipOptions,
+} from '@grafana/schema';
 import { type HierarchyData } from 'lib/echarts/converters/hierarchy';
 import { getPaletteColorByIndex } from 'lib/echarts/style';
 import { type TooltipModel, type TooltipSink } from 'lib/echarts/tooltip/types';
@@ -376,6 +382,25 @@ describe('hierarchy tooltip modes', () => {
     expect(text).toContain('10');
   });
 
+  it('shows the share of the total and of the parent', () => {
+    const series = getTreemapSeries(
+      data,
+      ctx(noOverrides, TooltipDisplayMode.Single, undefined, () => {})
+    );
+    // The series data gives each child the value of its parent.
+    const render = series.data?.[0]?.children?.[0];
+    const model = captureTooltip(
+      (sink) => getTreemapSeries(data, ctx(noOverrides, TooltipDisplayMode.Single, undefined, sink)),
+      { name: 'render', data: render }
+    );
+
+    // The total is 130 (total 100 + io 30): 60 / 130 and 60 / 100.
+    expect(model.rows.slice(1)).toEqual([
+      { label: 'Of total', value: '46%' },
+      { label: 'Of parent', value: '60%' },
+    ]);
+  });
+
   // TODO: unskip once `buildHierarchyTooltipModel` implements "All" (Multi) mode.
   // The formatter currently ignores `ctx.options.tooltip.mode` and only renders
   // the hovered node; these assert the intended behavior of listing every
@@ -404,5 +429,77 @@ describe('hierarchy tooltip modes', () => {
     const text = tooltipText(model);
     expect(text).toContain('total');
     expect(text).toContain('io');
+  });
+});
+
+describe('hierarchy ECharts options', () => {
+  const withOptions = (options: Partial<PanelOptions>): HierarchySeriesContext => {
+    const base = ctx(noOverrides, TooltipDisplayMode.Single);
+    return { ...base, options: { ...base.options, ...options } };
+  };
+  // The text that a label formatter gives for the node `render` (60 of a total of 130).
+  const labelText = (label: unknown): string | undefined => {
+    const formatter = label != null && typeof label === 'object' && 'formatter' in label ? label.formatter : undefined;
+    return typeof formatter === 'function' ? String(formatter({ name: 'render', value: 60 })) : undefined;
+  };
+
+  it('Labels: the name alone sets no label, as the ECharts default', () => {
+    expect(getTreemapSeries(data, withOptions({}))).not.toHaveProperty('label');
+    expect(getSunburstSeries(data, withOptions({ displayLabels: ['name'] }))).not.toHaveProperty('label');
+  });
+
+  it('Labels: shows the name, the value and the share of the total', () => {
+    const options = withOptions({ displayLabels: ['percent', 'name', 'value'] });
+
+    expect(labelText(getTreemapSeries(data, options).label)).toBe('render\n60\n46%');
+    expect(labelText(getSunburstSeries(data, options).label)).toBe('render\n60\n46%');
+    // A treemap header has one line.
+    expect(labelText(getTreemapSeries(data, options).upperLabel)).toBe('render 60 46%');
+    // Both charts give the lines the same height. One part is one line, so it sets no height.
+    expect(getTreemapSeries(data, options).label).toMatchObject({ lineHeight: 15 });
+    expect(getSunburstSeries(data, options).label).toMatchObject({ lineHeight: 15 });
+    expect(getSunburstSeries(data, withOptions({ displayLabels: ['value'] })).label).not.toHaveProperty('lineHeight');
+  });
+
+  it('Labels: a treemap header always starts with the name', () => {
+    expect(labelText(getTreemapSeries(data, withOptions({ displayLabels: ['percent'] })).upperLabel)).toBe(
+      'render 46%'
+    );
+    expect(labelText(getTreemapSeries(data, withOptions({ displayLabels: ['value'] })).upperLabel)).toBe('render 60');
+    // The tile label has only the selected part.
+    expect(labelText(getTreemapSeries(data, withOptions({ displayLabels: ['percent'] })).label)).toBe('46%');
+  });
+
+  it('Labels: the percent is the share of the nodes that the legend does not hide', () => {
+    // The legend hides `io` (30), so the total is 100 and not 130.
+    const options = { ...withOptions({ displayLabels: ['percent'] }), hiddenRoots: new Set(['io']) };
+
+    expect(labelText(getTreemapSeries(data, options).label)).toBe('60%');
+    expect(labelText(getTreemapSeries(data, options).upperLabel)).toBe('render 60%');
+    expect(labelText(getSunburstSeries(data, options).label)).toBe('60%');
+  });
+
+  it('Labels: no part hides the labels and keeps the treemap headers', () => {
+    const series = getTreemapSeries(data, withOptions({ displayLabels: [] }));
+
+    expect(series.label).toEqual({ show: false });
+    expect(series.upperLabel).toMatchObject({ show: true });
+    expect(getSunburstSeries(data, withOptions({ displayLabels: [] })).label).toEqual({ show: false });
+  });
+
+  it('Sort: descending is the ECharts default, and None keeps the order of the data', () => {
+    expect(getTreemapSeries(data, withOptions({}))).not.toHaveProperty('sort');
+    expect(getTreemapSeries(data, withOptions({ sort: SortOrder.Ascending })).sort).toBe('asc');
+    expect(getTreemapSeries(data, withOptions({ sort: SortOrder.None })).sort).toBe(false);
+
+    expect(getSunburstSeries(data, withOptions({}))).not.toHaveProperty('sort');
+    expect(getSunburstSeries(data, withOptions({ sort: SortOrder.Ascending })).sort).toBe('asc');
+    const sunburstSort = getSunburstSeries(data, withOptions({ sort: SortOrder.None })).sort;
+    expect(typeof sunburstSort === 'function' && [3, 1, 2].sort(sunburstSort as () => number)).toEqual([3, 1, 2]);
+  });
+
+  it('Levels shown: sets the treemap leafDepth, with a default of 5', () => {
+    expect(getTreemapSeries(data, withOptions({})).leafDepth).toBe(5);
+    expect(getTreemapSeries(data, withOptions({ hierarchyLeafDepth: 2 })).leafDepth).toBe(2);
   });
 });
