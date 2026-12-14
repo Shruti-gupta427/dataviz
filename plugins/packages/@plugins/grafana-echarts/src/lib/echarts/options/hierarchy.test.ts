@@ -1,5 +1,4 @@
 import {
-  colorManipulator,
   createTheme,
   type Field,
   FieldColorModeId,
@@ -309,7 +308,7 @@ describe('getSunburstSeries theme colors', () => {
     expect(render?.label?.color).toBe(theme.colors.getContrastText(render?.itemStyle?.color ?? ''));
   });
 
-  it('colors each deeper ring a lighter shade of its parent, with a contrast label', () => {
+  it('gives each deeper ring the color of its parent, with a contrast label', () => {
     const deep: HierarchyData = {
       roots: [
         {
@@ -322,11 +321,32 @@ describe('getSunburstSeries theme colors', () => {
     const [total] = nodesOf(getSunburstSeries(deep, ctx(noOverrides)));
     const render = total.children?.[0];
     const draw = render?.children?.[0];
-    const renderColor = colorManipulator.lighten(getPaletteColorByIndex(0, theme), 0.25);
+    const totalColor = getPaletteColorByIndex(0, theme);
 
-    expect(render?.itemStyle?.color).toBe(renderColor);
-    expect(render?.label?.color).toBe(theme.colors.getContrastText(renderColor));
-    expect(draw?.itemStyle?.color).toBe(colorManipulator.lighten(renderColor, 0.25));
+    expect(render?.itemStyle?.color).toBe(totalColor);
+    expect(render?.label?.color).toBe(theme.colors.getContrastText(totalColor));
+    expect(draw?.itemStyle?.color).toBe(totalColor);
+    expect(draw?.label?.color).toBe(theme.colors.getContrastText(totalColor));
+  });
+
+  it('keeps the top-level color on the outer ring of a deep tree', () => {
+    const deepNode = (depth: number): HierarchyData['roots'][number] => ({
+      name: `level-${depth}`,
+      value: depth + 1,
+      ...(depth > 0 ? { children: [deepNode(depth - 1)] } : {}),
+    });
+    const deep: HierarchyData = { roots: [deepNode(11)] };
+    const totalColor = getPaletteColorByIndex(0, theme);
+    const [total] = nodesOf(getSunburstSeries(deep, ctx(noOverrides)));
+
+    let outer = total;
+    for (let depth = 0; depth < 11; depth++) {
+      outer = outer.children![0];
+    }
+
+    expect(total.itemStyle?.color).toBe(totalColor);
+    expect(outer.itemStyle?.color).toBe(totalColor);
+    expect(outer.label?.color).toBe(theme.colors.getContrastText(totalColor));
   });
 
   it('keeps the parent color and the theme text color for a fill that is not a color', () => {

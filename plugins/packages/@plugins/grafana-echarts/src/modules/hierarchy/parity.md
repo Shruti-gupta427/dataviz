@@ -124,7 +124,6 @@ flat frame. A by-value color scheme comes from the value field of the first fram
   names, each text field is a level, as with an empty option.
 - **A time series is its last value that is not null.** The panel has no Calculation option yet
   (grafana/dataviz#721). For this reason the panel is not suggested for a time series.
-- **Sunburst deep rings fade to white** (grafana/dataviz#625). Each ring is 25% lighter than its parent.
 - **The treemap shows 5 levels at one time** by default (the Levels shown option). Drill down to see the deeper
   levels.
 - **Label text can overlap on a small node** (grafana/dataviz#740). The text of a thin sunburst arc or of an inner

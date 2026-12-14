@@ -1,5 +1,4 @@
 import {
-  colorManipulator,
   type Field,
   type FieldConfigSource,
   getDisplayProcessor,
@@ -57,8 +56,7 @@ export type HierarchyColorResolver = (
  * - any other scheme (single color, shades, gradient, palettes) colors each
  *   top-level node with the Grafana color mode calculator. The node is the series:
  *   its position is the series index and its name the series name. Deeper nodes
- *   are left to the chart: the treemap inherits the parent color, the sunburst
- *   uses lighter shades of it (see `withContrastLabels`).
+ *   inherit the parent color.
  *
  * See https://grafana.com/docs/grafana/latest/panels-visualizations/configure-standard-options/#color-scheme
  */
@@ -309,16 +307,13 @@ export function getSunburstSeries(data: HierarchyData, ctx: HierarchySeriesConte
   };
 }
 
-/** How much lighter each sunburst ring is than its parent (0 to 1). */
-const SUNBURST_CHILD_LIGHTEN = 0.25;
-
 /**
  * Give each hierarchy node a readable theme contrast label for its fill color.
- * For sunburst (`lightenChildren = true`), deeper nodes with no resolved color
- * also receive a lighter shade of their parent color (otherwise ECharts picks
- * from its own palette instead of the parent). For treemap (`lightenChildren = false`),
- * deeper nodes with no resolved color keep `itemStyle` unset so ECharts keeps
- * inheriting the parent color while their labels still contrast with it.
+ * With `copyParentColor` (sunburst), deeper nodes with no resolved color also
+ * receive their parent color in `itemStyle`; otherwise ECharts picks from its
+ * own palette instead of the parent. Without it (treemap), deeper nodes with no
+ * resolved color keep `itemStyle` unset so ECharts inherits the parent color
+ * while their labels still contrast with it.
  * https://echarts.apache.org/en/option.html#series-sunburst.data.label
  * https://echarts.apache.org/en/option.html#series-treemap.data.label
  */
@@ -326,29 +321,20 @@ function withContrastLabels(
   items: HierarchyTreeItem[],
   theme: GrafanaTheme2,
   parentColor?: string,
-  lightenChildren = true
+  copyParentColor = true
 ): HierarchyTreeItem[] {
   return items.map((item) => {
     const ownColor = item.itemStyle?.color;
-    const color = ownColor ?? (parentColor != null && lightenChildren ? lightenColor(parentColor) : parentColor);
+    const color = ownColor ?? parentColor;
     if (color == null) {
       return item;
     }
-    const itemStyle = ownColor != null || lightenChildren ? { ...item.itemStyle, color } : item.itemStyle;
+    const itemStyle = ownColor != null || copyParentColor ? { ...item.itemStyle, color } : item.itemStyle;
     return {
       ...item,
       ...(itemStyle && { itemStyle }),
       label: { color: resolveContrastLabelColor(theme, color) },
-      ...(item.children ? { children: withContrastLabels(item.children, theme, color, lightenChildren) } : {}),
+      ...(item.children ? { children: withContrastLabels(item.children, theme, color, copyParentColor) } : {}),
     };
   });
-}
-
-/** A lighter shade of `color`, or `color` itself when it cannot be parsed. */
-function lightenColor(color: string): string {
-  try {
-    return colorManipulator.lighten(color, SUNBURST_CHILD_LIGHTEN);
-  } catch {
-    return color;
-  }
 }
