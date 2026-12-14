@@ -36,9 +36,9 @@ flame graph frame wins. With no flame graph frame, each frame that has a number 
 | Table: text fields and a number field                   | SQL `GROUP BY region, country`        | One level for each text field, in field order. One leaf for each row.                  |
 | Table: one text field and a number field                | SQL `GROUP BY service`                | One level. One node for each row.                                                      |
 | One frame for each series, labels on the number field   | Prometheus instant query, Time series | One node for each series, with the name of the series. Levels option: labels as levels |
-| Time series: a time field, a number field, no text      | Prometheus range query                | One node for each series: its last value that is not null.                             |
+| Time series: a time field, number fields, no text       | Prometheus range query                | One node for each series, with the Calculation of the Value options (default Last \*). |
 | Time series, long format: time, text and number fields  | SQL with a time column and a category | One leaf for each row. The text fields are the levels. No calculation.                 |
-| Wide frame: many number fields                          | A join of many series                 | Only the first number field is read.                                                   |
+| Table with many number fields                           | SQL with two aggregates               | The first number field is read, or the field that the Fields option selects.           |
 | Names with a separator (`a.b.c`), parent and id columns | Graphite names, an organization chart | Not read as levels.                                                                    |
 
 A frame with no number field gives the Grafana error view ("Data is missing a number field"). A flame graph frame
@@ -54,6 +54,9 @@ with a missing field or a level jump gives a data issue with the steps to correc
 | Levels shown (`hierarchyLeafDepth`)    | Yes      | **None** | ECharts `leafDepth`, default 5. The treemap shows this number of levels. A click on a parent shows the levels below it. The editor hides it for the sunburst.                                                                                                   |
 | Sort (`sort`)                          | Yes      | Yes      | ECharts `sort`. Descending (default), Ascending, or None: the nodes keep the order of the data. The same path and values as the pie option.                                                                                                                     |
 | Labels (`displayLabels`)               | Yes      | Yes      | ECharts `label.formatter`. Name (default), Value, Percent. The value has the unit of the field. The percent is the share of the total. No selection hides the labels. A treemap header always shows the name first. The same path and values as the pie option. |
+| Value options: Show, Limit             | Yes      | Yes      | Calculate (default): one node for each time series. All values: one node for each row, up to Limit (default 25, time series only).                                                                                                                              |
+| Value options: Calculation             | Yes      | Yes      | The value of a time series. Default Last \*, as core Stat. Does nothing for a table frame or a flame graph frame.                                                                                                                                               |
+| Value options: Fields                  | Yes      | Yes      | The number fields that give the values. Empty (default): the number fields. Does nothing for a flame graph frame.                                                                                                                                               |
 | Legend: Visibility, Mode, Placement    | Yes      | Yes      | The legend lists the top-level nodes only.                                                                                                                                                                                                                      |
 | Legend: Limit (`legend.limit`)         | Yes      | Yes      | The shared legend component applies it.                                                                                                                                                                                                                         |
 | Legend: Values (`legend.calcs`)        | **None** | **None** | A node has one value, so the legend has no calculation. Table mode shows the names only.                                                                                                                                                                        |
@@ -122,8 +125,11 @@ flat frame. A by-value color scheme comes from the value field of the first fram
 - **A row with an empty name on the last level** is a leaf with the name of the number field, below its parent.
 - **A name in Levels that the data does not have** gives an empty name on that level. When the data has none of the
   names, each text field is a level, as with an empty option.
-- **A time series is its last value that is not null.** The panel has no Calculation option yet
-  (grafana/dataviz#721). For this reason the panel is not suggested for a time series.
+- **Show: All values with an empty Limit shows the first 25 rows of the time series**, as core Stat does. The rows
+  after the limit are not drawn, and the panel shows no notice. A table frame has no default limit: each row is
+  drawn until the Limit option has a value.
+- **A Calculation that gives no number** (for example All unique values) gives a data issue with the steps to
+  correct it, when the data has a time series.
 - **The treemap shows 5 levels at one time** by default (the Levels shown option). Drill down to see the deeper
   levels.
 - **Label text can overlap on a small node** (grafana/dataviz#740). The text of a thin sunburst arc or of an inner
