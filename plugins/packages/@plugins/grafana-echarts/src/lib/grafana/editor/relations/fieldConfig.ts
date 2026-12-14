@@ -5,11 +5,11 @@ import { describeOption } from 'lib/grafana/editor/common/describeOption';
 import { addRelationsFilterConfig } from 'lib/grafana/editor/relations/filters';
 
 import { type EChartsRelationsFieldConfig, type RelationsLineType } from 'editor/relations/types';
-import { isGraphVariant } from 'editor/relations/variants';
+import { isGraphVariant, isSankeyVariant } from 'editor/relations/variants';
 import { type PanelOptions } from 'types';
 
-const isFixedGraph = ({ options }: StandardEditorContext<PanelOptions>): boolean =>
-  options?.relationsLayout === 'none' && isGraphVariant(options);
+const supportsNodePins = ({ options }: StandardEditorContext<PanelOptions>): boolean =>
+  !!options && (isSankeyVariant(options) || (isGraphVariant(options) && options.relationsLayout === 'none'));
 
 /** Per-mark custom field config for the relations family. */
 
@@ -48,7 +48,7 @@ export function addRelationsCustomConfig(
     // Fixed layout requires both coordinates on every node.
     .addNumberInput({
       path: 'fixedX',
-      showIfOverride: isFixedGraph,
+      showIfOverride: supportsNodePins,
       name: 'Fixed x',
       description: 'Pin this node horizontally. Only applied when every node pins both x and y',
       category: NODE_CATEGORY,
@@ -56,7 +56,7 @@ export function addRelationsCustomConfig(
     })
     .addNumberInput({
       path: 'fixedY',
-      showIfOverride: isFixedGraph,
+      showIfOverride: supportsNodePins,
       name: 'Fixed y',
       description: 'Pin this node vertically. Only applied when every node pins both x and y',
       category: NODE_CATEGORY,
