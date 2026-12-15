@@ -458,12 +458,16 @@ describe('the title', () => {
   });
 });
 
-describe('the toolbar', () => {
+// `delivery.41`: `toolbarEnd` follows each check of `delivery.31` for `toolbarStart`.
+describe.each([
+  ['toolbarStart', 'start'],
+  ['toolbarEnd', 'end'],
+] as const)('the toolbar with %s', (option, place) => {
   // In the root of the Renderer, the box of the chart is after the bar and the title.
   const chartBox = (el: HTMLElement) => (el.firstElementChild as HTMLElement).lastElementChild as HTMLElement;
-  const slotOf = (el: HTMLElement) => within(el).queryByTestId('renderer-toolbar-start');
+  const slotOf = (el: HTMLElement) => within(el).queryByTestId(`renderer-toolbar-${place}`);
 
-  /** An element of the App with one button, as `toolbarStart`. */
+  /** An element of the App with one button, as `toolbarStart` or `toolbarEnd`. */
   function appElement(): HTMLElement {
     const start = document.createElement('div');
     start.id = 'app-controls';
@@ -472,38 +476,26 @@ describe('the toolbar', () => {
   }
 
   // contract-rule: renderer.79
-  it('is above the title and the chart, and shows only with onRefresh or toolbarStart', async () => {
+  it(`is above the title and the chart, and shows only with onRefresh or ${option}`, async () => {
     const neither = draw(fixtureSpec('title'));
     await waitForState(neither.el, 'ready');
     expect(slotOf(neither.el)).toBeNull();
     expect(chartBox(neither.el).style.height).toBe(`${300 - TITLE_HEIGHT_PX}px`);
 
     const start = appElement();
-    const { el } = draw(fixtureSpec('title'), { toolbarStart: start });
+    const { el } = draw(fixtureSpec('title'), { [option]: start });
     await waitForState(el, 'ready');
     const heading = within(el).getByRole('heading', { level: 2 });
     expect(start.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chartBox(el).style.height).toBe(`${300 - TOOLBAR_HEIGHT_PX - TITLE_HEIGHT_PX}px`);
   });
 
-  // contract-rule: renderer.81
-  it('puts the element at the start, lets it give up width first, and keeps the time controls whole', async () => {
-    const start = appElement();
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, onRefresh: jest.fn() });
-    await waitForState(el, 'ready');
-    const refresh = within(el).getByRole('button', { name: /refresh/i });
-    expect(start.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(slotOf(el)).toHaveStyle({ flexShrink: '1', overflow: 'hidden' });
-    expect(getComputedStyle(slotOf(el)!).minWidth).toMatch(/^0(px)?$/);
-    expect(refresh.closest('fieldset')).toHaveStyle({ flexShrink: '0' });
-    expect(start.parentElement?.parentElement).toHaveStyle({ flexWrap: 'nowrap' });
-  });
-
   // contract-rule: renderer.82
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('takes no height with no onRefresh while the element is empty, and follows its children', async () => {
     const start = document.createElement('div');
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(el, 'ready');
     expect(slotOf(el)).toBeNull();
     expect(chartBox(el).style.height).toBe('300px');
@@ -520,7 +512,7 @@ describe('the toolbar', () => {
   // contract-rule: renderer.82
   it('shows with onRefresh also while the element is empty', async () => {
     const { el } = draw(fixtureSpec('prometheus-line'), {
-      toolbarStart: document.createElement('div'),
+      [option]: document.createElement('div'),
       onRefresh: jest.fn(),
     });
     await waitForState(el, 'ready');
@@ -529,30 +521,35 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.83
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('gives the chart the height that the bar leaves, also after the bar grows', async () => {
     const start = appElement();
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(el, 'ready');
     expect(chartBox(el).style.height).toBe(`${300 - TOOLBAR_HEIGHT_PX}px`);
 
     // jsdom has no layout, so the bar reports the height that its new content would give.
     const bar = slotOf(el)!.parentElement!;
     const original = HTMLElement.prototype.getBoundingClientRect;
-    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const spy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
       return this === bar ? ({ height: 64 } as DOMRect) : original.call(this);
     });
     resize();
     expect(chartBox(el).style.height).toBe(`${300 - 64}px`);
+    spy.mockRestore();
   });
 
   // contract-rule: renderer.84
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('moves an element from the document, does not change it, and shows the children that the App changes', async () => {
     const start = appElement();
     const elsewhere = document.createElement('section');
     elsewhere.appendChild(start);
     document.body.appendChild(elsewhere);
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(el, 'ready');
     expect(el.contains(start)).toBe(true);
     expect(elsewhere.childNodes).toHaveLength(0);
@@ -566,8 +563,9 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.85
   // contract-rule: delivery.31
-  it('does not use a toolbarStart that is not an element, and writes the error', async () => {
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: 'controls' as unknown as HTMLElement });
+  // contract-rule: delivery.41
+  it(`does not use a ${option} that is not an element, and writes the error`, async () => {
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: 'controls' as unknown as HTMLElement });
     await waitForState(el, 'ready');
     expect(slotOf(el)).toBeNull();
     expect(chartBox(el).style.height).toBe('300px');
@@ -576,8 +574,9 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.85
   // contract-rule: delivery.31
-  it('takes a null toolbarStart as no element, with no error', async () => {
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: null });
+  // contract-rule: delivery.41
+  it(`takes a null ${option} as no element, with no error`, async () => {
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: null });
     await waitForState(el, 'ready');
     expect(slotOf(el)).toBeNull();
     expect(chartBox(el).style.height).toBe('300px');
@@ -586,16 +585,17 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.85
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it.each([
     ['is el', (el: HTMLElement) => el],
     ['contains el', (el: HTMLElement) => el.parentElement!],
-  ])('does not use a toolbarStart that %s, and writes the error', async (_, startOf) => {
+  ])(`does not use a ${option} that %s, and writes the error`, async (_, startOf) => {
     const el = sizedElement();
     const parent = document.createElement('div');
     parent.appendChild(el);
     document.body.appendChild(parent);
     const start = startOf(el);
-    expect(() => draw(fixtureSpec('prometheus-line'), { toolbarStart: start }, el)).not.toThrow();
+    expect(() => draw(fixtureSpec('prometheus-line'), { [option]: start }, el)).not.toThrow();
     await waitForState(el, 'ready');
     expect(slotOf(el)).toBeNull();
     expect(chartBox(el).style.height).toBe('300px');
@@ -605,9 +605,10 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.86
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('takes the element out on destroy, with its children', async () => {
     const start = appElement();
-    const { el, handle } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const { el, handle } = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(el, 'ready');
     act(() => handle.destroy());
     expect(start.parentNode).toBeNull();
@@ -619,11 +620,12 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.86
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('leaves the element in the toolbar of another handle on destroy', async () => {
     const start = appElement();
-    const first = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const first = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(first.el, 'ready');
-    const second = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const second = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(second.el, 'ready');
     expect(second.el.contains(start)).toBe(true);
     act(() => first.handle.destroy());
@@ -633,9 +635,10 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.84
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it('keeps the element in the toolbar after update', async () => {
     const start = appElement();
-    const { el, handle } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start });
+    const { el, handle } = draw(fixtureSpec('prometheus-line'), { [option]: start });
     await waitForState(el, 'ready');
     act(() => handle.update(fixtureSpec('no-data')));
     await waitForState(el, 'no-data');
@@ -644,6 +647,7 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.80
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it.each([
     ['prometheus-line', 'ready'],
     ['no-data', 'no-data'],
@@ -652,7 +656,7 @@ describe('the toolbar', () => {
   ] as const)('shows the element, and Refresh with onRefresh, in the state of %s', async (set, state) => {
     for (const onRefresh of [undefined, jest.fn()]) {
       const start = appElement();
-      const { el } = draw(fixtureSpec(set), { toolbarStart: start, onRefresh });
+      const { el } = draw(fixtureSpec(set), { [option]: start, onRefresh });
       await waitForState(el, state);
       expect(slotOf(el)?.contains(start)).toBe(true);
       const refresh = within(el).queryByRole('button', { name: /refresh/i });
@@ -662,13 +666,14 @@ describe('the toolbar', () => {
 
   // contract-rule: renderer.80
   // contract-rule: delivery.31
+  // contract-rule: delivery.41
   it.each([
     ['error-invalid-spec', false],
     ['error-unsupported-spec-version', false],
     ['error-unsupported-panel-type', true],
     ['error-all-queries-failed', true],
   ] as const)('in the error state of %s, shows the time picker: %s', async (set, shows) => {
-    const { el } = draw(fixtureSpec(set), { toolbarStart: appElement(), onRefresh: jest.fn() });
+    const { el } = draw(fixtureSpec(set), { [option]: appElement(), onRefresh: jest.fn() });
     await waitForState(el, 'error');
     expect(within(el).getByRole('button', { name: /refresh/i })).toBeInTheDocument();
     expect(within(el).queryByTestId(/TimePicker Open Button/i) !== null).toBe(shows);
@@ -676,7 +681,7 @@ describe('the toolbar', () => {
 
   it('keeps the controls of the App enabled while a refresh is busy', async () => {
     const start = appElement();
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, onRefresh: jest.fn() });
+    const { el } = draw(fixtureSpec('prometheus-line'), { [option]: start, onRefresh: jest.fn() });
     await waitForState(el, 'ready');
     await userEvent.click(within(el).getByRole('button', { name: /refresh/i }));
     expect(within(el).getByRole('button', { name: /refresh/i })).toBeDisabled();
@@ -684,7 +689,7 @@ describe('the toolbar', () => {
   });
 });
 
-describe('the end of the toolbar', () => {
+describe('the place in the toolbar', () => {
   const chartBox = (el: HTMLElement) => (el.firstElementChild as HTMLElement).lastElementChild as HTMLElement;
   const endOf = (el: HTMLElement) => within(el).queryByTestId('renderer-toolbar-end');
   const following = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -695,6 +700,20 @@ describe('the end of the toolbar', () => {
     element.innerHTML = `<button type="button">${label}</button>`;
     return element;
   }
+
+  // contract-rule: renderer.81
+  it('puts the element at the start, lets it give up width first, and keeps the time controls whole', async () => {
+    const start = appElement('Chart');
+    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, onRefresh: jest.fn() });
+    await waitForState(el, 'ready');
+    const refresh = within(el).getByRole('button', { name: /refresh/i });
+    const slot = within(el).getByTestId('renderer-toolbar-start');
+    expect(following(start, refresh)).toBe(true);
+    expect(slot).toHaveStyle({ flexShrink: '1', overflow: 'hidden' });
+    expect(getComputedStyle(slot).minWidth).toMatch(/^0(px)?$/);
+    expect(refresh.closest('fieldset')).toHaveStyle({ flexShrink: '0' });
+    expect(start.parentElement?.parentElement).toHaveStyle({ flexWrap: 'nowrap' });
+  });
 
   // contract-rule: renderer.113
   // contract-rule: delivery.41
@@ -727,51 +746,6 @@ describe('the end of the toolbar', () => {
     act(() => end.replaceChildren());
     await waitFor(() => expect(endOf(el)).toBeNull());
     expect(chartBox(el).style.height).toBe('300px');
-  });
-
-  // contract-rule: renderer.114
-  // contract-rule: delivery.41
-  it.each([
-    ['prometheus-line', 'ready'],
-    ['no-data', 'no-data'],
-    ['error-invalid-spec', 'error'],
-    ['error-all-queries-failed', 'error'],
-  ] as const)('shows toolbarEnd in the state of %s, with and with no onRefresh', async (set, state) => {
-    for (const onRefresh of [undefined, jest.fn()]) {
-      const end = appElement();
-      const { el } = draw(fixtureSpec(set), { toolbarEnd: end, onRefresh });
-      await waitForState(el, state);
-      expect(endOf(el)?.contains(end)).toBe(true);
-    }
-  });
-
-  // contract-rule: renderer.114
-  // contract-rule: delivery.41
-  it('keeps toolbarEnd after update, and takes it out on destroy with no change', async () => {
-    const end = appElement();
-    const { el, handle } = draw(fixtureSpec('prometheus-line'), { toolbarEnd: end });
-    await waitForState(el, 'ready');
-    act(() => handle.update(fixtureSpec('no-data')));
-    await waitForState(el, 'no-data');
-    expect(endOf(el)?.contains(end)).toBe(true);
-    act(() => handle.destroy());
-    expect(end.parentNode).toBeNull();
-    expect(end.attributes).toHaveLength(1);
-    expect(end.textContent).toBe('Save');
-  });
-
-  // contract-rule: renderer.114
-  // contract-rule: delivery.41
-  it('takes a null toolbarEnd as no element, and does not use one that is not an element', async () => {
-    const empty = draw(fixtureSpec('prometheus-line'), { toolbarEnd: null });
-    await waitForState(empty.el, 'ready');
-    expect(consoleError).not.toHaveBeenCalledWith('grafana-viz:', expect.anything());
-
-    const { el } = draw(fixtureSpec('prometheus-line'), { toolbarEnd: 'save' as unknown as HTMLElement });
-    await waitForState(el, 'ready');
-    expect(endOf(el)).toBeNull();
-    expect(chartBox(el).style.height).toBe('300px');
-    expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
   });
 
   // contract-rule: renderer.115

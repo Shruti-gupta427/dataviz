@@ -80,6 +80,24 @@ for (const set of fixtureSets()) {
     expect(bottoms.chart).toBeLessThanOrEqual(bottoms.root);
   });
 
+  test(`${set}: with a wide toolbarEnd at 480 px, it keeps its width at the end and toolbarStart gives up width`, async ({
+    page,
+  }) => {
+    // contract-rule: renderer.113
+    // contract-rule: delivery.41
+    await draw(page, fixtureSpec(set), { toolbarStart: true, toolbarEnd: 350, size: NARROW });
+    const frame = (await page.locator('#app').boundingBox())!;
+    const app = page.frameLocator('#app');
+    const refresh = (await app.getByRole('button', { name: /refresh/i }).boundingBox())!;
+    const end = (await app.getByTestId('app-Save').boundingBox())!;
+    const start = (await app.getByTestId('renderer-toolbar-start').boundingBox())!;
+    expect(end.width).toBe(350);
+    expect(end.x).toBeGreaterThanOrEqual(refresh.x + refresh.width);
+    expect(end.x + end.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(refresh.x).toBeGreaterThanOrEqual(frame.x);
+    expect(start.width).toBeLessThan(frame.width - 350);
+  });
+
   test(`${set}: no icon request with onRefresh, a tooltip, a legend menu and the time picker open`, async ({
     page,
   }) => {
