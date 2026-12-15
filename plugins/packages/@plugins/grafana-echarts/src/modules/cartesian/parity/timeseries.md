@@ -56,7 +56,7 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 | Axis placement                                                             | per-field `axisPlacement`                                                                                             | Supported |
 | Axis: label, width, soft min/max, centered zero, color, border, grid lines | `commonOptionsBuilder.addAxisConfig`, read in `buildCartesianYAxes`                                                   | Supported |
 | Axis: scale (linear, log, symlog)                                          | per-field `scaleDistribution`; symlog draws symlog positions on a value axis (`axes/symlog.ts`)                       | Supported |
-| Show thresholds (thresholds style)                                         | per-field `thresholdsStyle.mode`; the `series` mode does not color the series                                         | Partial   |
+| Show thresholds (thresholds style)                                         | per-field `thresholdsStyle.mode`; percentage steps and the steps of a second y axis differ from core (#919)           | Partial   |
 | Hide in area (viz/legend/tooltip)                                          | `custom.hideFrom` (via `addHideFrom`)                                                                                 | Supported |
 
 Connect null values follows core `nullToUndefThreshold`. A threshold leaves the connected null rows out of the
@@ -73,6 +73,26 @@ across the new null row, as in core. Dashboard:
 [cartesian-disconnect-values.json](../../../../provisioning/dashboards/cartesian/cartesian-disconnect-values.json)
 (ECharts and core pairs). Tests: `insertNulls.test.ts`, `insert-nulls.integration.test.tsx`,
 `insert-nulls.canvas.test.tsx`.
+
+Show thresholds follows core `UPlotThresholds`, with these differences. Core draws the steps one time for each y
+scale, and a percentage step is a part of the range of that scale. The chart draws one overlay (#919). The steps
+are those of the first field that has a Show thresholds style and steps (`findThresholdField`). The overlay is on
+the first series, and thus on the y axis of that series (`attachThresholdMarks`).
+
+A percentage step is a part of the range of that field: `min + (percent / 100) * (max - min)`
+(`resolveFieldThresholds`). For a range from 100 to 200, the step 50% is at 150. The range is the Min and Max
+options, then the range of all the number fields, or of the field itself with Field min/max. This range is not the
+range of the y scale, so a soft min or max does not move the step. A time field has no range, and the chart then
+uses 0 to 100. With the style in the panel defaults, the first field is the time field, so the step 50% is at the
+value 50.
+
+One overlay cannot show the steps of two y axes. If only a field on the second y axis has the style, its steps are
+on the axis of the first series, which is the wrong axis. If a field before it also has the style, its steps are
+not drawn.
+
+The core lines are 2 px wide and the area alpha is 0.15. The chart lines are 1 px wide and the area alpha is 0.1.
+The schema value `series` draws nothing in the chart and in core, because core has no option and no renderer for
+it.
 
 Gradient mode follows core `UPlotSeriesBuilder` and `gradientFills.ts`. Opacity fills the area with a gradient from
 the series color at the fill opacity to transparent, and the line is solid. Hue draws the line and the fill with a
@@ -143,7 +163,8 @@ byValue + bySeries).
 - Show values: as core, a line draws the values only where it draws the points. The differences from core: the
   label of a negative point is above the point (core: below), bars show each value (core: only when each bar has
   30 px), and the font size comes from the panel text size (core: 12 px).
-- The remaining gaps are the gradient mode Scheme, annotation clustering and annotation edit/delete.
+- The remaining gaps are the gradient mode Scheme, the Show thresholds differences, annotation clustering and
+  annotation edit/delete.
   The source of truth for a switch from core Time series is
   [capabilities/timeseries.json](../../../lib/grafana/panelChange/capabilities/timeseries.json).
 - **Time zone** differs from core in three ways:
