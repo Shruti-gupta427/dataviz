@@ -80,6 +80,43 @@ for (const set of fixtureSets()) {
     expect(bottoms.chart).toBeLessThanOrEqual(bottoms.root);
   });
 
+  test(`${set}: no icon request with onRefresh, a tooltip, a legend menu and the time picker open`, async ({
+    page,
+  }) => {
+    // contract-rule: delivery.8
+    // The zoom controls show with no interaction, for the families that have them.
+    await draw(page, fixtureSpec(set), { onMessage: true });
+    expect(await iconRequests(page)).toEqual([]);
+    const app = page.frameLocator('#app');
+    const box = (await page.locator('#app').boundingBox())!;
+    // A tooltip opens on hover over the middle of the chart, and a click there pins it. Not each chart has a data
+    // point in the middle, so not each set gets a tooltip.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await settle(page);
+    await page.keyboard.press('Escape');
+    // The legend menu: the color picker of a series opens from its color icon.
+    const seriesIcon = app.getByTestId('series-icon').first();
+    if ((await seriesIcon.count()) > 0) {
+      await seriesIcon.click();
+      await settle(page);
+      await page.keyboard.press('Escape');
+    }
+    const timePicker = app.getByTestId('data-testid TimePicker Open Button');
+    if ((await timePicker.count()) > 0) {
+      await timePicker.click();
+      // The calendar of the Absolute tab has its own icons.
+      await app.getByRole('tab', { name: 'Absolute', exact: true }).click();
+      await app.getByRole('button', { name: 'Open calendar' }).first().click();
+      await expect(app.getByRole('dialog', { name: 'Calendar' })).toBeVisible();
+      await settle(page);
+    }
+    expect(await iconRequests(page)).toEqual([]);
+  });
+}
+
+// `delivery.41`: the check of `delivery.31` with `toolbarEnd`, on one set with a time range.
+for (const set of ['prometheus-line']) {
   test(`${set}: with a wide toolbarEnd at 480 px, it keeps its width at the end and toolbarStart gives up width`, async ({
     page,
   }) => {
@@ -113,40 +150,6 @@ for (const set of fixtureSets()) {
     expect(end.x + end.width).toBeLessThanOrEqual(frame.x + frame.width);
     // One row: the controls and the slot share a line.
     expect(Math.abs(refresh.y + refresh.height / 2 - (end.y + end.height / 2))).toBeLessThan(2);
-  });
-
-  test(`${set}: no icon request with onRefresh, a tooltip, a legend menu and the time picker open`, async ({
-    page,
-  }) => {
-    // contract-rule: delivery.8
-    // The zoom controls show with no interaction, for the families that have them.
-    await draw(page, fixtureSpec(set), { onMessage: true });
-    expect(await iconRequests(page)).toEqual([]);
-    const app = page.frameLocator('#app');
-    const box = (await page.locator('#app').boundingBox())!;
-    // A tooltip opens on hover over the middle of the chart, and a click there pins it. Not each chart has a data
-    // point in the middle, so not each set gets a tooltip.
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await settle(page);
-    await page.keyboard.press('Escape');
-    // The legend menu: the color picker of a series opens from its color icon.
-    const seriesIcon = app.getByTestId('series-icon').first();
-    if ((await seriesIcon.count()) > 0) {
-      await seriesIcon.click();
-      await settle(page);
-      await page.keyboard.press('Escape');
-    }
-    const timePicker = app.getByTestId('data-testid TimePicker Open Button');
-    if ((await timePicker.count()) > 0) {
-      await timePicker.click();
-      // The calendar of the Absolute tab has its own icons.
-      await app.getByRole('tab', { name: 'Absolute', exact: true }).click();
-      await app.getByRole('button', { name: 'Open calendar' }).first().click();
-      await expect(app.getByRole('dialog', { name: 'Calendar' })).toBeVisible();
-      await settle(page);
-    }
-    expect(await iconRequests(page)).toEqual([]);
   });
 }
 
