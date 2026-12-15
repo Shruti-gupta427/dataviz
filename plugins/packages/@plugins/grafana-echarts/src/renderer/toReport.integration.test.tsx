@@ -1,3 +1,4 @@
+import Ajv2020 from 'ajv/dist/2020';
 import { type RenderHandle } from '@grafana/viz-contract/renderer-api';
 import { act, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
@@ -7,6 +8,7 @@ import chartOptionLists from './chartOptions.json';
 import { render } from './index';
 
 const handles: RenderHandle[] = [];
+const ajv = new Ajv2020({ strict: false });
 
 function draw(spec: unknown) {
   const el = document.createElement('div');
@@ -194,7 +196,30 @@ describe('toReport', () => {
     const lines = await reportLines(spec);
     const axes = lines.filter((line) => line.startsWith('Axis y: linear'));
     expect(axes).toHaveLength(2);
-    expect(unitsOf(lines, 'y').sort()).toEqual(['"bytes"', '"reqps"']);
+    expect(unitsOf(lines, 'y')).toEqual(['"bytes"', '"reqps"']);
+  });
+
+  it('pairs the series and the items of the same name by their order', async () => {
+    const spec = specOf('report');
+    spec.panel.fieldConfig.overrides.push(
+      byRefId('A', [
+        { id: 'displayName', value: 'up' },
+        { id: 'unit', value: 'reqps' },
+        { id: 'color', value: { mode: 'fixed', fixedColor: '#112233' } },
+      ]),
+      byRefId('B', [
+        { id: 'displayName', value: 'up' },
+        { id: 'unit', value: 'ms' },
+        { id: 'custom.axisPlacement', value: 'right' },
+        { id: 'color', value: { mode: 'fixed', fixedColor: '#445566' } },
+      ])
+    );
+    const lines = await reportLines(spec);
+    expect(unitsOf(lines, 'y')).toEqual(['"reqps"', '"ms"']);
+    expect(lines.filter((line) => line.endsWith(': "up"')).map((line) => line.split(' ')[1])).toEqual([
+      '#112233',
+      '#445566',
+    ]);
   });
 
   it('gives the unit to the x axis of a horizontal bar chart', async () => {
@@ -218,6 +243,11 @@ describe('toReport', () => {
       ],
     };
     expect((await reportLines(spec)).find((line) => line.endsWith(': "cpu"'))).toMatch(/^shown mixed /);
+  });
+
+  it('gives mixed to a candlestick series', async () => {
+    const lines = await reportLines(specOf('smoke-candlestick'));
+    expect(lines.filter((line) => FORMS.item.test(line))).toContainEqual(expect.stringMatching(/^shown mixed /));
   });
 
   it('gives a fixed color of the form #RGB as #RRGGBB', async () => {
@@ -263,10 +293,12 @@ describe('toReport', () => {
   });
 
   it.each(fixtureSets().filter((set) => fixtureState(set).state === 'ready'))(
-    'gives only option keys of chartOptions.json, each not equal to its default, for %s',
+    'gives only option keys of chartOptions.json, each valid and not equal to its default, for %s',
     async (set) => {
       const { options, fieldConfig } = JSON.parse((await reportLines(fixtureSpec(set)))[0].slice('Options: '.length));
-      const lists = Object.values(chartOptionLists as Record<string, Record<string, Array<{ path: string }>>>);
+      const lists = Object.values(
+        chartOptionLists as Record<string, Record<string, Array<{ path: string; schema: object; default?: unknown }>>>
+      );
       for (const [kind, values] of [
         ['options', options],
         ['fieldConfig', fieldConfig],
@@ -274,7 +306,12 @@ describe('toReport', () => {
         for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
           const found = lists.map((list) => list[kind].find((option) => option.path === key)).filter(Boolean);
           expect(found.length).toBeGreaterThan(0);
-          found.forEach((option) => 'default' in option! && expect(value).not.toEqual(option.default));
+          found.forEach((option) => {
+            expect(ajv.validate(option!.schema, value)).toBe(true);
+            if ('default' in option!) {
+              expect(value).not.toEqual(option!.default);
+            }
+          });
         }
       }
     }

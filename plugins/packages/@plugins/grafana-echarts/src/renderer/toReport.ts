@@ -198,16 +198,27 @@ function drawnSeries(chart: EChartsType): Array<Record<string, unknown>> {
 }
 
 /**
- * The unit of the first item on the axis. A series names its axis with `xAxisIndex` or `yAxisIndex`, and its name
- * is the label of its item. A horizontal bar chart has its value axes on x.
+ * The drawn series of each item. A series has the label of its item as its name. Items with the same label get
+ * their series in the same order.
+ */
+function seriesOfItems(chart: EChartsType, items: ReportItem[]): Array<Record<string, unknown> | undefined> {
+  const series = drawnSeries(chart);
+  const seen = new Map<unknown, number>();
+  return items.map(({ item }) => {
+    const nth = seen.get(item.label) ?? 0;
+    seen.set(item.label, nth + 1);
+    return series.filter(({ name }) => name === item.label)[nth];
+  });
+}
+
+/**
+ * The unit of the first item on the axis. A series names its axis with `xAxisIndex` or `yAxisIndex`. A horizontal
+ * bar chart has its value axes on x.
  */
 function unitOf(chart: EChartsType, items: ReportItem[], main: 'xAxis' | 'yAxis', index: number): string | undefined {
-  for (const series of drawnSeries(chart)) {
-    if ((series[`${main}Index`] ?? 0) !== index) {
-      continue;
-    }
-    const unit = items.find(({ item }) => item.label === series.name)?.field?.config.unit;
-    if (unit) {
+  for (const [i, series] of seriesOfItems(chart, items).entries()) {
+    const unit = items[i].field?.config.unit;
+    if (series && (series[`${main}Index`] ?? 0) === index && unit) {
       return unit;
     }
   }
@@ -216,16 +227,15 @@ function unitOf(chart: EChartsType, items: ReportItem[], main: 'xAxis' | 'yAxis'
 
 /** `renderer.106`: the count line and one line for each of the first `maxReportSeries` items. */
 function seriesLines(chart: EChartsType, items: ReportItem[], theme: GrafanaTheme2): string[] {
-  const series = drawnSeries(chart);
+  const paired = seriesOfItems(chart, items);
   const hidden = items.filter(isHidden).length;
   const lines = [`Series: ${items.length - hidden} shown, ${hidden} hidden`];
-  for (const reportItem of items.slice(0, MAX_SERIES)) {
+  for (const [i, reportItem] of items.slice(0, MAX_SERIES).entries()) {
     const { item, field } = reportItem;
     const points = field
       ? field.values.filter((value) => typeof value === 'number' && Number.isFinite(value)).length
       : 1;
-    const colors = drawnColors(series.find(({ name }) => name === item.label));
-    const color = item.gradient || !item.color || colors.size > 1 ? 'mixed' : hexColor(item.color, theme);
+    const color = item.gradient || !item.color || drawsMixed(paired[i]) ? 'mixed' : hexColor(item.color, theme);
     lines.push(`${isHidden(reportItem) ? 'hidden' : 'shown'} ${color} ${points} points: ${reportText(item.label)}`);
   }
   if (items.length > MAX_SERIES) {
@@ -238,6 +248,10 @@ function seriesLines(chart: EChartsType, items: ReportItem[], theme: GrafanaThem
 const isHidden = ({ item, field }: ReportItem) => item.disabled === true || hiddenInViz(field?.config.custom);
 
 const hiddenInViz = (custom: unknown) => isObject(custom) && isObject(custom.hideFrom) && custom.hideFrom.viz === true;
+
+/** A candlestick draws its up and down candles in two colors. */
+const drawsMixed = (series: Record<string, unknown> | undefined) =>
+  series?.type === 'candlestick' || drawnColors(series).size > 1;
 
 /**
  * The colors of the points that a series draws in a color of their own, as the thresholds color mode of a bar
