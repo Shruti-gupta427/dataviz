@@ -9,8 +9,8 @@ interface Props {
 }
 
 /**
- * The flex-shrink of what gives up width first: `start` and the message. Flex shrinks in proportion to it, so `end`
- * (flex-shrink 1) loses width only after these are at 0.
+ * The flex-shrink of `start`, which gives up width first. Flex shrinks in proportion to it, so `end` and the message
+ * of a failed refresh (flex-shrink 1) lose width together, only after `start` is at 0.
  * https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink
  */
 export const FIRST_SHRINK = 1e6;
