@@ -3,6 +3,7 @@ import { fixtureSpec } from 'test/rendererFixtures';
 import { PANELS } from './panels';
 import { parseSpec } from './parseSpec';
 import { runSystemTransformations, toSpecData } from './toPanelData';
+import { preparePanel } from './toPanelProps';
 import { type VizSpec } from './vizSpec';
 
 const parse = (input: unknown): VizSpec => {
@@ -141,7 +142,14 @@ it('subtracts classic histogram buckets by timestamp only for the heatmap', () =
     },
     ['A']
   );
-  const rows = toSpecData(input, PANELS['grafana-echartsheatmap-panel']).series;
+  const heatmap = PANELS['grafana-echartsheatmap-panel'];
+  expect(toSpecData(input, heatmap).series).toHaveLength(3);
+  input.panel = parse({ ...input, panel: { ...input.panel, targets: [{ refId: 'A', format: 'heatmap' }] } }).panel;
+  input.panel.options = {};
+  expect(preparePanel(input, heatmap).props.options).toMatchObject({ filterValues: { le: 0 }, yAxis: { unit: 's' } });
+  input.panel.options = { yAxis: { unit: 'ms' } };
+  expect(preparePanel(input, heatmap).props.options.yAxis?.unit).toBe('ms');
+  const rows = toSpecData(input, heatmap).series;
   expect(rows.map((frame) => frame.fields.map((field) => field.values))).toEqual([
     [
       [1000, 2000, 3000],

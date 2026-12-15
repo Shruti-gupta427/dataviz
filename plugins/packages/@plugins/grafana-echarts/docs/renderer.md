@@ -299,3 +299,9 @@ These differences are not rules of the `pending` list:
 This difference has a test that fails when the difference is fixed:
 
 - Radar and parallel ([#148](https://github.com/grafana/dataViz/issues/148)): the multivariate panel reads each row as one axis, but the contract reads each number field as one axis. `smoke-radar` gives `panel-error`, and `smoke-parallel` draws its axes transposed. `KNOWN_MISMATCHES` in `conformance.integration.test.tsx` records both.
+
+For a heatmap panel, the Renderer converts each target with format `heatmap` separately.
+When the result contains one set of cumulative Prometheus buckets, it aligns samples by time
+and subtracts adjacent buckets to form heatmap rows. A missing sample gives a null cell.
+The Renderer hides values at or below zero by default. It uses seconds or bytes when the
+bucket metric identifies that unit. An explicit axis unit in the spec takes precedence.

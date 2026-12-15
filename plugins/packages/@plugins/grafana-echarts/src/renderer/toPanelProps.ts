@@ -98,13 +98,12 @@ export function preparePanel(
   // Default mode, the panel draws each `advanced` option with its default (`applyEditorModeDefaults`).
   const options: PanelOptions = { ...specOptions, [editorModePath]: 'advanced' };
   const data = toSpecData(spec, entry);
-  if (data.classicHistogramMetric) {
-    options.filterValues = { le: 0, ...options.filterValues };
-    const unit = data.classicHistogramMetric.endsWith('_seconds_bucket')
-      ? 's'
-      : data.classicHistogramMetric.endsWith('_bytes_bucket')
-        ? 'bytes'
-        : undefined;
+  if (data.classicHistogram) {
+    const explicit = spec.panel.options.filterValues;
+    if (!isObject(explicit) || explicit.le === undefined) {
+      options.filterValues = { ...options.filterValues, le: 0 };
+    }
+    const { unit } = data.classicHistogram;
     if (unit && !options.yAxis?.unit) {
       options.yAxis = { ...options.yAxis, unit };
     }
