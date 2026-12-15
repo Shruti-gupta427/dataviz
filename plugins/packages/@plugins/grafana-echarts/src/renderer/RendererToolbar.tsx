@@ -9,7 +9,7 @@ import { type RefreshCause, type RefreshStatus } from './refresh';
 import { TimePicker } from './TimePicker';
 import { type TimeRangeCause } from './timeRangeRequest';
 import { TOOLBAR_ATTRIBUTE } from './toImage';
-import { ToolbarSlot } from './ToolbarSlot';
+import { FIRST_SHRINK, ToolbarSlot } from './ToolbarSlot';
 
 export interface RefreshOptions {
   status: RefreshStatus;
@@ -70,7 +70,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   // `1 1 auto`: the message starts at the width of its text, and gives up width with the element of the App, so a
   // wide element does not hide `refresh-failed` or `refresh-timeout`.
   message: css({
-    flex: '1 1 auto',
+    flex: `1 ${FIRST_SHRINK} auto`,
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',

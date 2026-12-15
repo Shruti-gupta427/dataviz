@@ -70,7 +70,7 @@ class Renderer {
   private updates = 0;
   /** `toolbarStart`, if it is an element (`renderer.85`). */
   private readonly toolbarStart: HTMLElement | undefined;
-  /** `toolbarEnd`, if it is an element and not `toolbarStart` (`renderer.114`, `renderer.115`). */
+  /** `toolbarEnd`, if it is an element and not `toolbarStart`, in it, or around it (`renderer.114`, `renderer.115`). */
   private readonly toolbarEnd: HTMLElement | undefined;
   private localRange: TimeRange | undefined;
   /** What the chart report reads from the last draw (`renderer.102`). */
@@ -424,8 +424,9 @@ function toolbarElement(
  */
 function toolbarEndElement(el: HTMLElement, end: unknown, start: HTMLElement | undefined): HTMLElement | undefined {
   const element = toolbarElement(el, end, 'toolbarEnd');
-  if (element && element === start) {
-    console.error(LOG_PREFIX, new TypeError('toolbarEnd is toolbarStart'));
+  // `renderer.115`: the same element, or one inside the other. Node.contains is true for the node itself.
+  if (element && start && (element.contains(start) || start.contains(element))) {
+    console.error(LOG_PREFIX, new TypeError('toolbarEnd is toolbarStart, or contains it, or is in it'));
     return undefined;
   }
   return element;

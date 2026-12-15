@@ -8,6 +8,7 @@ import { fixtureSets, fixtureSpec } from 'test/rendererFixtures';
 import { dragXAxis } from 'test/xAxisDrag';
 import { render } from './index';
 import { TITLE_HEIGHT_PX, TOOLBAR_HEIGHT_PX } from './layout';
+import { FIRST_SHRINK } from './ToolbarSlot';
 
 /** An element with an inline size: the jsdom shim of `jest-setup.js` reads `clientWidth` from the style. */
 function sizedElement(width = 600, height = 300): HTMLElement {
@@ -709,7 +710,7 @@ describe('the place in the toolbar', () => {
     const refresh = within(el).getByRole('button', { name: /refresh/i });
     const slot = within(el).getByTestId('renderer-toolbar-start');
     expect(following(start, refresh)).toBe(true);
-    expect(slot).toHaveStyle({ flexShrink: '1', overflow: 'hidden' });
+    expect(slot).toHaveStyle({ flexShrink: String(FIRST_SHRINK), overflow: 'hidden' });
     expect(getComputedStyle(slot).minWidth).toMatch(/^0(px)?$/);
     expect(refresh.closest('fieldset')).toHaveStyle({ flexShrink: '0' });
     expect(start.parentElement?.parentElement).toHaveStyle({ flexWrap: 'nowrap' });
@@ -717,7 +718,7 @@ describe('the place in the toolbar', () => {
 
   // contract-rule: renderer.113
   // contract-rule: delivery.41
-  it('puts toolbarEnd after Refresh and toolbarStart before the time picker, and keeps the width of toolbarEnd', async () => {
+  it('puts toolbarEnd after the time controls and toolbarStart before them, and shrinks toolbarStart first', async () => {
     const start = appElement('Chart');
     const end = appElement();
     const { el } = draw(fixtureSpec('prometheus-line'), { toolbarStart: start, toolbarEnd: end, onRefresh: jest.fn() });
@@ -726,7 +727,10 @@ describe('the place in the toolbar', () => {
     const picker = within(el).getByTestId(/TimePicker Open Button/i);
     expect(following(start, picker)).toBe(true);
     expect(following(refresh, end)).toBe(true);
-    expect(endOf(el)).toHaveStyle({ flexShrink: '0', flexGrow: '0' });
+    const controls = refresh.closest('fieldset')!;
+    expect(following(controls, end)).toBe(true);
+    expect(endOf(el)).toHaveStyle({ flexShrink: '1', flexGrow: '0', minWidth: '0' });
+    expect(within(el).getByTestId('renderer-toolbar-start')).toHaveStyle({ flexShrink: String(FIRST_SHRINK) });
   });
 
   // contract-rule: renderer.114
@@ -758,6 +762,24 @@ describe('the place in the toolbar', () => {
     ).not.toThrow();
     await waitForState(drawn!.el, 'ready');
     expect(within(drawn!.el).getByTestId('renderer-toolbar-start').contains(both)).toBe(true);
+    expect(endOf(drawn!.el)).toBeNull();
+    expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
+  });
+
+  // contract-rule: renderer.115
+  // contract-rule: delivery.41
+  it.each([
+    ['toolbarEnd in toolbarStart', true],
+    ['toolbarStart in toolbarEnd', false],
+  ])('does not use %s as toolbarEnd, does not move the child, and writes the error', async (_, endInStart) => {
+    const outer = appElement();
+    const inner = appElement();
+    outer.appendChild(inner);
+    const [toolbarStart, toolbarEnd] = endInStart ? [outer, inner] : [inner, outer];
+    let drawn: ReturnType<typeof draw> | undefined;
+    expect(() => (drawn = draw(fixtureSpec('prometheus-line'), { toolbarStart, toolbarEnd }))).not.toThrow();
+    await waitForState(drawn!.el, 'ready');
+    expect(inner.parentNode).toBe(endInStart ? outer : within(drawn!.el).getByTestId('renderer-toolbar-start'));
     expect(endOf(drawn!.el)).toBeNull();
     expect(consoleError).toHaveBeenCalledWith('grafana-viz:', expect.any(TypeError));
   });

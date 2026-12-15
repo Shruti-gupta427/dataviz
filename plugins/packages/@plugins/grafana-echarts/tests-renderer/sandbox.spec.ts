@@ -98,6 +98,23 @@ for (const set of fixtureSets()) {
     expect(start.width).toBeLessThan(frame.width - 350);
   });
 
+  test(`${set}: with a toolbarEnd wider than el, the time controls show in full on one row`, async ({ page }) => {
+    // contract-rule: renderer.113
+    // contract-rule: delivery.41
+    await draw(page, fixtureSpec(set), { toolbarStart: true, toolbarEnd: 700, size: NARROW });
+    const frame = (await page.locator('#app').boundingBox())!;
+    const app = page.frameLocator('#app');
+    const refresh = (await app.getByRole('button', { name: /refresh/i }).boundingBox())!;
+    const picker = (await app.getByTestId(/TimePicker Open Button/i).boundingBox())!;
+    const end = (await app.getByTestId('renderer-toolbar-end').boundingBox())!;
+    expect(picker.x).toBeGreaterThanOrEqual(frame.x);
+    expect(refresh.x + refresh.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(end.x).toBeGreaterThanOrEqual(refresh.x + refresh.width);
+    expect(end.x + end.width).toBeLessThanOrEqual(frame.x + frame.width);
+    // One row: the controls and the slot share a line.
+    expect(Math.abs(refresh.y + refresh.height / 2 - (end.y + end.height / 2))).toBeLessThan(2);
+  });
+
   test(`${set}: no icon request with onRefresh, a tooltip, a legend menu and the time picker open`, async ({
     page,
   }) => {

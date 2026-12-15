@@ -4,9 +4,16 @@ import React, { useLayoutEffect, useRef } from 'react';
 interface Props {
   /** `toolbarStart` or `toolbarEnd` of the App. The App owns it and its children (`renderer.84`, `renderer.114`). */
   element: HTMLElement;
-  /** `end`: after the time controls, with its own width (`renderer.113`). */
+  /** `end`: after the time controls. It gives up width after `start` (`renderer.113`). */
   place: 'start' | 'end';
 }
+
+/**
+ * The flex-shrink of what gives up width first: `start` and the message. Flex shrinks in proportion to it, so `end`
+ * (flex-shrink 1) loses width only after these are at 0.
+ * https://developer.mozilla.org/en-US/docs/Web/CSS/flex-shrink
+ */
+export const FIRST_SHRINK = 1e6;
 
 const slotClasses = {
   // `renderer.81`: the slot gives up width first, and cuts what does not fit.
@@ -14,15 +21,18 @@ const slotClasses = {
     display: 'flex',
     alignItems: 'center',
     flexGrow: 0,
-    flexShrink: 1,
+    flexShrink: FIRST_SHRINK,
     minWidth: 0,
     overflow: 'hidden',
   }),
-  // `renderer.113`: the slot keeps its width, as the time controls do.
+  // `renderer.113`: the slot gives up width only when `start` has none left, and cuts what does not fit.
   end: css({
     display: 'flex',
     alignItems: 'center',
-    flex: 'none',
+    flexGrow: 0,
+    flexShrink: 1,
+    minWidth: 0,
+    overflow: 'hidden',
   }),
 };
 
