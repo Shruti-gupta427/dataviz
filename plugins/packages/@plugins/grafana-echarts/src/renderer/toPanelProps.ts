@@ -99,10 +99,6 @@ export function preparePanel(
   const options: PanelOptions = { ...specOptions, [editorModePath]: 'advanced' };
   const data = toSpecData(spec, entry);
   if (data.classicHistogram) {
-    const explicit = spec.panel.options.filterValues;
-    if (!isObject(explicit) || explicit.le === undefined) {
-      options.filterValues = { ...options.filterValues, le: 0 };
-    }
     const { unit } = data.classicHistogram;
     if (unit && !options.yAxis?.unit) {
       options.yAxis = { ...options.yAxis, unit };

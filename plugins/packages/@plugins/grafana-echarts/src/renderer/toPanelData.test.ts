@@ -146,7 +146,10 @@ it('subtracts classic histogram buckets by timestamp only for the heatmap', () =
   expect(toSpecData(input, heatmap).series).toHaveLength(3);
   input.panel = parse({ ...input, panel: { ...input.panel, targets: [{ refId: 'A', format: 'heatmap' }] } }).panel;
   input.panel.options = {};
-  expect(preparePanel(input, heatmap).props.options).toMatchObject({ filterValues: { le: 0 }, yAxis: { unit: 's' } });
+  expect(preparePanel(input, heatmap).props.options).toMatchObject({
+    filterValues: { le: 1e-9 },
+    yAxis: { unit: 's' },
+  });
   input.panel.options = { yAxis: { unit: 'ms' } };
   expect(preparePanel(input, heatmap).props.options.yAxis?.unit).toBe('ms');
   const rows = toSpecData(input, heatmap).series;
