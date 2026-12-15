@@ -285,7 +285,6 @@ The Renderer does not obey all of the contract yet.
 These are the rules of the `pending` list of `contractRules.json`:
 
 - The log (`renderer.96` to `renderer.101`, `delivery.35`): the Renderer reads no `onLog` and no `logLevel`, and it makes no log entry. The App gets no entry of the Renderer.
-- The end of the toolbar (`renderer.113` to `renderer.115`, `delivery.41`): the Renderer reads no `toolbarEnd`.
 - Presets (`delivery.39`): `chart-options.json` gives no `presets`, so no chart has a preset.
 
 These differences are not rules of the `pending` list:
