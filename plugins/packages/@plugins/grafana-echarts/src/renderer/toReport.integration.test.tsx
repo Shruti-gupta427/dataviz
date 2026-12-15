@@ -3,6 +3,7 @@ import { act, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXTURES_DIR, fixtureSets, fixtureSpec, fixtureState } from 'test/rendererFixtures';
+import chartOptionLists from './chartOptions.json';
 import { render } from './index';
 
 const handles: RenderHandle[] = [];
@@ -146,5 +147,154 @@ describe('toReport', () => {
     await waitForState(drawn.el, 'ready');
     act(() => drawn.handle.destroy());
     await expect(drawn.handle.toReport()).rejects.toThrow();
+  });
+  type Spec = {
+    panel: {
+      options: Record<string, unknown>;
+      fieldConfig: { defaults: Record<string, unknown>; overrides: unknown[] };
+    };
+  };
+  const specOf = (set: string) => {
+    const spec = fixtureSpec(set) as Spec;
+    spec.panel.options ??= {};
+    spec.panel.fieldConfig ??= { defaults: {}, overrides: [] };
+    return spec;
+  };
+  const byRefId = (refId: string, properties: Array<{ id: string; value: unknown }>) => ({
+    matcher: { id: 'byFrameRefID', options: refId },
+    properties,
+  });
+  const reportLines = async (spec: unknown) => {
+    const { el, handle } = draw(spec);
+    await waitForState(el, 'ready');
+    return (await handle.toReport()).split('\n');
+  };
+  const unitsOf = (lines: string[], name: 'x' | 'y') =>
+    lines.filter((line) => line.startsWith(`Axis ${name}: linear`)).map((line) => /unit (.*)$/.exec(line)?.[1]);
+
+  // contract-rule: renderer.105
+  it('gives each y axis the unit of its own series', async () => {
+    const spec = specOf('report');
+    spec.panel.fieldConfig.overrides.push(
+      byRefId('A', [{ id: 'unit', value: 'reqps' }]),
+      byRefId('B', [{ id: 'unit', value: 'bytes' }]),
+      byRefId('C', [{ id: 'unit', value: 'ms' }])
+    );
+    expect(unitsOf(await reportLines(spec), 'y')).toEqual(['"reqps"', '"bytes"', '"ms"']);
+  });
+
+  it('gives the unit of the series on the axis when the first series is on the right axis', async () => {
+    const spec = specOf('report');
+    spec.panel.fieldConfig.overrides.push(
+      byRefId('A', [
+        { id: 'unit', value: 'bytes' },
+        { id: 'custom.axisPlacement', value: 'right' },
+      ])
+    );
+    const lines = await reportLines(spec);
+    const axes = lines.filter((line) => line.startsWith('Axis y: linear'));
+    expect(axes).toHaveLength(2);
+    expect(unitsOf(lines, 'y').sort()).toEqual(['"bytes"', '"reqps"']);
+  });
+
+  it('gives the unit to the x axis of a horizontal bar chart', async () => {
+    const spec = specOf('smoke-barchart');
+    spec.panel.options.orientation = 'horizontal';
+    spec.panel.fieldConfig.defaults.unit = 'reqps';
+    const lines = await reportLines(spec);
+    expect(unitsOf(lines, 'x')).toEqual(['"reqps"']);
+    expect(lines.some((line) => line.startsWith('Axis y: category'))).toBe(true);
+  });
+
+  // contract-rule: renderer.106
+  it('gives mixed to a bar series that draws its bars in more than one color', async () => {
+    const spec = specOf('smoke-barchart');
+    spec.panel.fieldConfig.defaults.color = { mode: 'thresholds' };
+    spec.panel.fieldConfig.defaults.thresholds = {
+      mode: 'absolute',
+      steps: [
+        { value: null, color: 'green' },
+        { value: 40, color: 'red' },
+      ],
+    };
+    expect((await reportLines(spec)).find((line) => line.endsWith(': "cpu"'))).toMatch(/^shown mixed /);
+  });
+
+  it('gives a fixed color of the form #RGB as #RRGGBB', async () => {
+    const spec = specOf('report');
+    spec.panel.fieldConfig.overrides = [byRefId('A', [{ id: 'color', value: { mode: 'fixed', fixedColor: '#abc' } }])];
+    expect(await reportLines(spec)).toContainEqual(expect.stringMatching(/^shown #AABBCC \d+ points: "plain"$/));
+  });
+
+  // contract-rule: renderer.104
+  it('leaves out an option that is equal to its default with its keys in another order', async () => {
+    const spec = specOf('report');
+    spec.panel.fieldConfig.defaults.thresholds = {
+      steps: [
+        { color: 'green', value: null },
+        { color: 'red', value: 80 },
+      ],
+      mode: 'absolute',
+    };
+    expect((await reportLines(spec))[0]).not.toContain('thresholds');
+  });
+
+  it.each(['smoke-state-timeline', 'smoke-status-history'])('gives the lanes of %s as categories', async (set) => {
+    const lines = await reportLines(specOf(set));
+    expect(lines).toContainEqual(expect.stringMatching(/^Axis y: category, [1-9]\d* categories$/));
+    expect(lines.some((line) => line.startsWith('Axis y: linear'))).toBe(false);
+  });
+
+  it.each(['smoke-chord', 'smoke-nodeGraph', 'smoke-sankey', 'smoke-piechart', 'smoke-radar', 'smoke-treemap'])(
+    'gives each item of %s at least one point',
+    async (set) => {
+      const items = (await reportLines(specOf(set))).filter((line) => FORMS.item.test(line));
+      expect(items.length).toBeGreaterThan(0);
+      items.forEach((line) => expect(line).not.toMatch(/ 0 points: /));
+    }
+  );
+
+  // contract-rule: delivery.38
+  it('gives maxReportSeries item lines and then the more line for prometheus-line', async () => {
+    const lines = await reportLines(fixtureSpec('prometheus-line'));
+    const items = lines.findIndex((line) => FORMS.item.test(line));
+    expect(lines.slice(items, items + 10).every((line) => FORMS.item.test(line))).toBe(true);
+    expect(lines[items + 10]).toMatch(FORMS.more);
+  });
+
+  it.each(fixtureSets().filter((set) => fixtureState(set).state === 'ready'))(
+    'gives only option keys of chartOptions.json, each not equal to its default, for %s',
+    async (set) => {
+      const { options, fieldConfig } = JSON.parse((await reportLines(fixtureSpec(set)))[0].slice('Options: '.length));
+      const lists = Object.values(chartOptionLists as Record<string, Record<string, Array<{ path: string }>>>);
+      for (const [kind, values] of [
+        ['options', options],
+        ['fieldConfig', fieldConfig],
+      ] as const) {
+        for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
+          const found = lists.map((list) => list[kind].find((option) => option.path === key)).filter(Boolean);
+          expect(found.length).toBeGreaterThan(0);
+          found.forEach((option) => 'default' in option! && expect(value).not.toEqual(option.default));
+        }
+      }
+    }
+  );
+
+  it('rejects with error-all-queries-failed, and with update or destroy in the same task', async () => {
+    const failed = draw(fixtureSpec('error-all-queries-failed'));
+    await waitForState(failed.el, fixtureState('error-all-queries-failed').state);
+    await expect(failed.handle.toReport()).rejects.toThrow();
+
+    const updated = draw(fixtureSpec('report'));
+    await waitForState(updated.el, 'ready');
+    const beforeUpdate = updated.handle.toReport();
+    updated.handle.update(fixtureSpec('report'));
+    await expect(beforeUpdate).rejects.toThrow();
+
+    const destroyed = draw(fixtureSpec('report'));
+    await waitForState(destroyed.el, 'ready');
+    const beforeDestroy = destroyed.handle.toReport();
+    destroyed.handle.destroy();
+    await expect(beforeDestroy).rejects.toThrow();
   });
 });

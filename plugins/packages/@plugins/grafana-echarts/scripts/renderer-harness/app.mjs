@@ -87,6 +87,12 @@ addEventListener('message', (event) => {
       (report) => post({ type: 'report', id, report }),
       (error) => post({ type: 'report', id, error: String(error) })
     );
+    if (event.data.then === 'update') {
+      handle.update(spec);
+    }
+    if (event.data.then === 'destroy') {
+      handle.destroy();
+    }
   }
   // `toImage`, and then `update` or `destroy` in the same task if the test asks for it (`renderer.94`).
   if (event.data?.type === 'toImage') {

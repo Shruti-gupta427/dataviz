@@ -33,7 +33,7 @@ export function chartReport(input: ReportInput): string {
   return [
     optionsLine(input),
     ...axisLines(chart, items),
-    ...seriesLines(items, input.theme),
+    ...seriesLines(chart, items, input.theme),
     `Legend: ${input.source.legendShown ? 'shown' : 'not shown'}`,
     plotLine(chart),
   ].join('\n');
@@ -63,7 +63,8 @@ function reportItems({ chartModule, chartContext }: ChartReportSource): ReportIt
 function fieldOf(item: VizLegendItem, frames: DataFrame[]): { field?: Field; place?: number } {
   const named = (frameIndex: number, fieldIndex: number) => {
     const field = frames[frameIndex]?.fields[fieldIndex];
-    return field && getFieldDisplayName(field, frames[frameIndex], frames) === item.label
+    // A chord, a node graph or a sankey names an item by a text field: only a number field has the points.
+    return field?.type === 'number' && getFieldDisplayName(field, frames[frameIndex], frames) === item.label
       ? { field, place: frameIndex * 1e6 + fieldIndex }
       : undefined;
   };
@@ -71,13 +72,15 @@ function fieldOf(item: VizLegendItem, frames: DataFrame[]): { field?: Field; pla
   const found =
     (item.fieldIndex && named(item.fieldIndex.frameIndex, item.fieldIndex.fieldIndex)) ||
     (key && named(Number(key[1]), Number(key[2])));
-  if (found) {
-    return found;
+  // A node of a chord, a node graph or a sankey is not a field. Their frames can have a number field with the name
+  // of a node (`relations/chartModule.ts`).
+  if (found || item.getItemKey?.().startsWith('relations-')) {
+    return found || {};
   }
   for (const [frameIndex, frame] of frames.entries()) {
     for (const fieldIndex of frame.fields.keys()) {
       const byName = named(frameIndex, fieldIndex);
-      if (byName && frame.fields[fieldIndex].type !== 'time') {
+      if (byName) {
         return byName;
       }
     }
@@ -163,9 +166,11 @@ function axisLines(chart: EChartsType, items: ReportItem[]): string[] {
         lines.push(`Axis ${name}: time, ${new Date(low).toISOString()} to ${new Date(high).toISOString()}`);
       } else if (axis.type === 'category') {
         lines.push(`Axis ${name}: category, ${Math.round(high - low) + 1} categories`);
+      } else if (laneCount(axis) !== undefined) {
+        lines.push(`Axis ${name}: category, ${laneCount(axis)} categories`);
       } else {
         const scale = axis.type === 'log' ? 'log' : 'linear';
-        const unit = main === 'yAxis' ? unitOf(items, index) : undefined;
+        const unit = unitOf(chart, items, main, index);
         lines.push(
           `Axis ${name}: ${scale}, ${reportNumber(low)} to ${reportNumber(high)}, unit ${unit ? reportText(unit) : 'null'}`
         );
@@ -175,14 +180,43 @@ function axisLines(chart: EChartsType, items: ReportItem[]): string[] {
   return lines;
 }
 
-/** The unit of the first item that uses the y axis. `yAxis` of a legend item counts from 1. */
-function unitOf(items: ReportItem[], index: number): string | undefined {
-  const first = items.find(({ item }) => (item.yAxis ?? 1) - 1 === index) ?? items[0];
-  return first?.field?.config.unit || undefined;
+/**
+ * The lanes of a state timeline or a status history: a value axis from 0 to 1 with a label at each lane
+ * (`getTimelineYAxis`).
+ */
+function laneCount(axis: Record<string, unknown>): number | undefined {
+  const values = isObject(axis.axisLabel) ? axis.axisLabel.customValues : undefined;
+  const lanes = axis.type === 'value' && axis.min === 0 && axis.max === 1 && axis.inverse === true;
+  return lanes && Array.isArray(values) && values.length > 0 ? values.length : undefined;
+}
+
+/** The series that ECharts draws, as the chart gives them. */
+function drawnSeries(chart: EChartsType): Array<Record<string, unknown>> {
+  const option: unknown = chart.getOption();
+  const list: unknown = isObject(option) ? option.series : undefined;
+  return Array.isArray(list) ? list.filter(isObject) : [];
+}
+
+/**
+ * The unit of the first item on the axis. A series names its axis with `xAxisIndex` or `yAxisIndex`, and its name
+ * is the label of its item. A horizontal bar chart has its value axes on x.
+ */
+function unitOf(chart: EChartsType, items: ReportItem[], main: 'xAxis' | 'yAxis', index: number): string | undefined {
+  for (const series of drawnSeries(chart)) {
+    if ((series[`${main}Index`] ?? 0) !== index) {
+      continue;
+    }
+    const unit = items.find(({ item }) => item.label === series.name)?.field?.config.unit;
+    if (unit) {
+      return unit;
+    }
+  }
+  return undefined;
 }
 
 /** `renderer.106`: the count line and one line for each of the first `maxReportSeries` items. */
-function seriesLines(items: ReportItem[], theme: GrafanaTheme2): string[] {
+function seriesLines(chart: EChartsType, items: ReportItem[], theme: GrafanaTheme2): string[] {
+  const series = drawnSeries(chart);
   const hidden = items.filter(isHidden).length;
   const lines = [`Series: ${items.length - hidden} shown, ${hidden} hidden`];
   for (const reportItem of items.slice(0, MAX_SERIES)) {
@@ -190,7 +224,8 @@ function seriesLines(items: ReportItem[], theme: GrafanaTheme2): string[] {
     const points = field
       ? field.values.filter((value) => typeof value === 'number' && Number.isFinite(value)).length
       : 1;
-    const color = item.gradient || !item.color ? 'mixed' : hexColor(item.color, theme);
+    const colors = drawnColors(series.find(({ name }) => name === item.label));
+    const color = item.gradient || !item.color || colors.size > 1 ? 'mixed' : hexColor(item.color, theme);
     lines.push(`${isHidden(reportItem) ? 'hidden' : 'shown'} ${color} ${points} points: ${reportText(item.label)}`);
   }
   if (items.length > MAX_SERIES) {
@@ -204,10 +239,28 @@ const isHidden = ({ item, field }: ReportItem) => item.disabled === true || hidd
 
 const hiddenInViz = (custom: unknown) => isObject(custom) && isObject(custom.hideFrom) && custom.hideFrom.viz === true;
 
+/**
+ * The colors of the points that a series draws in a color of their own, as the thresholds color mode of a bar
+ * chart does. https://echarts.apache.org/en/option.html#series-bar.data.itemStyle.color
+ */
+function drawnColors(series: Record<string, unknown> | undefined): Set<string> {
+  const data = series?.data;
+  const colors = new Set<string>();
+  for (const point of Array.isArray(data) ? data : []) {
+    const color = isObject(point) && isObject(point.itemStyle) ? point.itemStyle.color : undefined;
+    if (typeof color === 'string') {
+      colors.add(color);
+    }
+  }
+  return colors;
+}
+
 /** A color as `#RRGGBB`, with no opacity. https://grafana.com/developers/plugin-tools/reference/theme */
 function hexColor(color: string, theme: GrafanaTheme2): string {
   const hex = colorManipulator.asHexString(theme.visualization.getColorByName(color));
-  return hex.slice(0, 7).toUpperCase();
+  // `asHexString` keeps the short forms `#RGB` and `#RGBA`.
+  const full = /^#[0-9a-f]{3,4}$/i.test(hex) ? `#${[...hex.slice(1, 4)].map((digit) => digit + digit).join('')}` : hex;
+  return full.slice(0, 7).toUpperCase();
 }
 
 /** `renderer.107`: the size of the plot area. A chart with no grid draws in all of the chart. */
@@ -229,12 +282,31 @@ function valueAt(object: Record<string, unknown>, path: string): unknown {
   return value;
 }
 
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/**
+ * Equal values as JSON, with the keys of an object in any order. Grafana gives `-Infinity` for the `null` value of
+ * the first threshold step, and JSON writes both as `null`.
+ */
+const equal = (a: unknown, b: unknown) => sameJson(asJson(a), asJson(b));
+
+const asJson = (value: unknown): unknown => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => sameJson(value, b[i]))
+    );
+  }
+  if (isObject(a) && isObject(b)) {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => key in b && sameJson(a[key], b[key]));
+  }
+  return Object.is(a, b);
+}
 
 /** The four steps of `state.23` on a value from the data source (`renderer.109`). */
 export function reportText(value: string): string {
   const chars = [...removeHidden(value)];
-  const joiner = (char: string | undefined) => char === '‌' || char === '‍';
+  const joiner = (char: string | undefined) => char === '\u200C' || char === '\u200D';
   const kept = chars.filter(
     (char, i) => !joiner(char) || (i > 0 && i < chars.length - 1 && !joiner(chars[i - 1]) && !joiner(chars[i + 1]))
   );
@@ -243,7 +315,8 @@ export function reportText(value: string): string {
 }
 
 /** Step 1 of `state.23`: the characters that do not show, and the control characters. */
-const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}︀-️\u{E0100}-\u{E01EF}ᅟᅠ⠀ㅤﾠ]|(?![‌‍])\p{Cf}/gu;
+const HIDDEN =
+  /[\p{Cc}\p{Zl}\p{Zp}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u115F\u1160\u2800\u3164\uFFA0]|(?![\u200C\u200D])\p{Cf}/gu;
 
 export const removeHidden = (value: string) => value.replace(HIDDEN, '');
 
