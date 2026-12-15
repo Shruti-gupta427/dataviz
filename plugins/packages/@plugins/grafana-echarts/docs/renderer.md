@@ -299,6 +299,8 @@ These differences are not rules of the `pending` list:
 - The version of a panel (`delivery.23`): the Renderer build reads the version from the sources of the plugin build, not from a built `plugin.json`, because it does not build the plugins. The check of `delivery.24` reads the built files. For a panel that is released on its own, the version is the version of its standalone build, not of its copy in the app build. `delivery.23` does not say which build to read.
 - The `error-unsupported-panel-type` set of contract 1.38.0 lists the panel types of contract 1.7.0 in its message, with no gauge and no stat ([grafana/viz-contract#94](https://github.com/grafana/viz-contract/issues/94)). `fixtureState` in `src/test/rendererFixtures.ts` puts the panel types that the Renderer draws in that message.
 
+- For heatmap panels (`spec.10`, `spec.11`), the Renderer converts each target with format `heatmap` separately. For one set of cumulative Prometheus buckets, it aligns samples by time and subtracts adjacent buckets to form heatmap rows. A missing sample gives a null cell. The bucket metric supplies a default axis unit of seconds or bytes when identifiable. An explicit axis unit takes precedence. [grafana/viz-contract#191](https://github.com/grafana/viz-contract/issues/191).
+
 This difference has a test that fails when the difference is fixed:
 
 - Radar and parallel ([#148](https://github.com/grafana/dataViz/issues/148)): the multivariate panel reads each row as one axis, but the contract reads each number field as one axis. `smoke-radar` gives `panel-error`, and `smoke-parallel` draws its axes transposed. `KNOWN_MISMATCHES` in `conformance.integration.test.tsx` records both.
