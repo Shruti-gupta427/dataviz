@@ -532,6 +532,12 @@
         "core": { "root": "fieldConfig", "path": "custom.showPoints" }
       },
       {
+        "path": "custom.barWidthFactor",
+        "description": "The bar width of a bar series, as a part of the band (1 is the full band). Empty uses the panel option.",
+        "tier": "default",
+        "schema": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      },
+      {
         "path": "custom.showValues",
         "description": "On labels each point or bar of the field. Off draws no labels. The panel option sets the default.",
         "tier": "default",
@@ -1291,6 +1297,12 @@
         "schema": { "enum": ["auto", "always", "never"] }
       },
       {
+        "path": "custom.barWidthFactor",
+        "description": "The bar width of a bar series, as a part of the band (1 is the full band). Empty uses the panel option.",
+        "tier": "default",
+        "schema": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      },
+      {
         "path": "custom.showValues",
         "description": "On labels each point or bar of the field. Off draws no labels. The panel option sets the default.",
         "tier": "default",
@@ -1965,6 +1977,12 @@
         "description": "Empty uses the panel option.",
         "tier": "default",
         "schema": { "enum": ["auto", "always", "never"] }
+      },
+      {
+        "path": "custom.barWidthFactor",
+        "description": "The bar width of a bar series, as a part of the band (1 is the full band). Empty uses the panel option.",
+        "tier": "default",
+        "schema": { "type": "number", "minimum": 0.05, "maximum": 1 }
       },
       {
         "path": "custom.showValues",
@@ -2718,6 +2736,12 @@
         "schema": { "enum": ["auto", "always", "never"] }
       },
       {
+        "path": "custom.barWidthFactor",
+        "description": "The bar width of a bar series, as a part of the band (1 is the full band). Empty uses the panel option.",
+        "tier": "default",
+        "schema": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      },
+      {
         "path": "custom.showValues",
         "description": "On labels each point or bar of the field. Off draws no labels. The panel option sets the default.",
         "tier": "default",
@@ -3446,6 +3470,12 @@
         "description": "Empty uses the panel option.",
         "tier": "default",
         "schema": { "enum": ["auto", "always", "never"] }
+      },
+      {
+        "path": "custom.barWidthFactor",
+        "description": "The bar width of a bar series, as a part of the band (1 is the full band). Empty uses the panel option.",
+        "tier": "default",
+        "schema": { "type": "number", "minimum": 0.05, "maximum": 1 }
       },
       {
         "path": "custom.showValues",

@@ -48,6 +48,7 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 | Gradient mode                                                              | per-field `gradientMode`: None, Opacity and Hue on line series. Scheme draws as None; bars draw no gradient           | Partial   |
 | Fill below to                                                              | per-field `fillBelowTo` (override only): a band of two hidden stacked line series; not for stacked series or two axes | Partial   |
 | Bar alignment                                                              | per-field `barAlignment`: a bar series of Before or After is on a hidden x axis, moved by the ECharts `barGap`        | Supported |
+| Bar width factor                                                           | panel `barWidth` (a percent); per-field `barWidthFactor` (override only); a stack has the width of its first field    | Partial   |
 | Transform (Constant, Negative Y)                                           | per-field `transform`; Constant is a `markLine` at the first value. See "Notes / gaps"                                | Supported |
 | Connect null values                                                        | per-field `spanNulls` (Default tier): `true` -> `connectNulls`; a threshold (ms) spans shorter gaps                   | Supported |
 | Disconnect values                                                          | per-field `insertNulls`: a threshold (ms) adds a null row at each longer gap between two rows (`insertNullRows`)      | Supported |
@@ -165,7 +166,10 @@ byValue + bySeries).
   With a fill opacity, core fills the area below the line across the plot. The chart draws only the line.
 - ECharts-only: a single panel can mix cartesian render types per field (e.g. one
   field as `bar` over others as `line`) via the `seriesType` override.
-- Bar alignment: each x axis draws its own cursor line in the All tooltip mode. The lines are at the same time when
+- Bar width factor: a field with its own bar width is on a hidden x axis, as a bar of Before or After, so the bar
+  stays at the center of its time. The bars of one stack are one column, and ECharts gives the column one width:
+  the width of the first field of the stack. Core draws each stacked field with its own width.
+- Bar alignment and Bar width factor: each x axis draws its own cursor line in the All tooltip mode. The lines are at the same time when
   the series have the same times, so they look as one line. Series with different times can show two lines.
 - Show values: as core, a line draws the values only where it draws the points. The differences from core: the
   label of a negative point is above the point (core: below), bars show each value (core: only when each bar has
