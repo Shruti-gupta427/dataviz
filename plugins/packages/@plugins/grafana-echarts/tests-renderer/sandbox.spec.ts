@@ -151,6 +151,31 @@ for (const set of ['prometheus-line']) {
     // One row: the controls and the slot share a line.
     expect(Math.abs(refresh.y + refresh.height / 2 - (end.y + end.height / 2))).toBeLessThan(2);
   });
+
+  test(`${set}: with a wide toolbarEnd, the message of a failed refresh keeps a part of its width`, async ({
+    page,
+  }) => {
+    // contract-rule: renderer.113
+    // contract-rule: delivery.41
+    await draw(page, fixtureSpec(set), { toolbarStart: true, toolbarEnd: 350, size: NARROW });
+    const app = page.frameLocator('#app');
+    const status = app.getByRole('status');
+    await app.getByRole('button', { name: /refresh/i }).click();
+    const refresh = async () => (await readMessages(page)).find((m) => m.type === 'refresh');
+    await expect.poll(refresh).toBeDefined();
+    const { id } = (await refresh())!.request as { id: string };
+    await page.evaluate(
+      (message) => document.querySelector<HTMLIFrameElement>('#app')!.contentWindow!.postMessage(message, '*'),
+      { type: 'setRefreshed', id, ok: false, error: 'boom' }
+    );
+    await expect(status).toHaveText('Refresh failed: boom');
+    const message = (await status.boundingBox())!;
+    const full = await status.evaluate((node) => node.scrollWidth);
+    const end = (await app.getByTestId('renderer-toolbar-end').boundingBox())!;
+    // The message gives up width together with `toolbarEnd`, not before it.
+    expect(message.width).toBeGreaterThan(full / 2);
+    expect(end.width).toBeLessThan(350);
+  });
 }
 
 test('the delivery.8 interactions reach their states', async ({ page }) => {
