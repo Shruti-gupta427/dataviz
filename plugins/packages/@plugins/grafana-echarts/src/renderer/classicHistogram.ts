@@ -18,6 +18,11 @@ export function classicHistogramRows(frames: DataFrame[]): DataFrame[] {
   if (frames.length < 2) {
     return frames;
   }
+  // Prometheus puts the executed query on the first frame of the result.
+  const metric = classicBucketMetric(frames[0]);
+  if (!metric) {
+    return frames;
+  }
   const buckets: Array<{ bound: number; count: Field; samples: Map<number, number | null> }> = [];
   const bounds = new Set<number>();
   let family: string | undefined;
@@ -35,7 +40,7 @@ export function classicHistogramRows(frames: DataFrame[]): DataFrame[] {
     const bound = le === '+Inf' ? Infinity : Number(le);
     const key = JSON.stringify([frame.refId, Object.entries(labels).sort()]);
     if (
-      !classicBucketMetric(frame) ||
+      (labels.__name__ !== undefined && labels.__name__ !== metric) ||
       !le ||
       (le !== '+Inf' && !Number.isFinite(bound)) ||
       bounds.has(bound) ||

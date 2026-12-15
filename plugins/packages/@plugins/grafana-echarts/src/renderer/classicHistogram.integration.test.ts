@@ -17,11 +17,14 @@ it('draws the same cells as heatmap rows with disjoint bucket counts', async () 
     bucket('0.5', [2, 0, 2]),
     bucket('1', [2, 2, 2]),
   ];
-  const raw = cumulative.map((field) =>
+  const raw = cumulative.map((field, index) =>
     toDataFrame({
       meta: {
         type: DataFrameType.TimeSeriesMulti,
-        executedQueryString: 'Expr: sum by (le) (rate(beyond_test_request_duration_seconds_bucket[1m]))\nStep: 15s',
+        executedQueryString:
+          index === 0
+            ? 'Expr: sum by (le) (rate(beyond_test_request_duration_seconds_bucket[1m]))\nStep: 15s'
+            : undefined,
       },
       fields: [time, field],
     })
