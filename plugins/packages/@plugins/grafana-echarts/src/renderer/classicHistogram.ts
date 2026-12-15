@@ -1,5 +1,18 @@
 import { type DataFrame, type Field, DataFrameType, FieldType } from '@grafana/data';
 
+// Grafana records the executed PromQL on range-query frames. Only accept a direct
+// sum of bucket rates: arithmetic on the result can change its bucket semantics.
+export function classicBucketMetric(frame: DataFrame): string | undefined {
+  const name = frame.fields[1]?.labels?.__name__;
+  if (name) {
+    return name.endsWith('_bucket') ? name : undefined;
+  }
+  const expr = frame.meta?.executedQueryString?.split('\n')[0];
+  return expr?.match(
+    /^Expr:\s*sum\s+by\s*\(\s*le\s*\)\s*\(\s*rate\s*\(\s*([a-zA-Z_:][a-zA-Z0-9_:]*_bucket)\s*\[[0-9a-z]+\]\s*\)\s*\)\s*$/
+  )?.[1];
+}
+
 /** Convert one Prometheus cumulative histogram to heatmap rows, aligned by timestamp. */
 export function classicHistogramRows(frames: DataFrame[]): DataFrame[] {
   if (frames.length < 2) {
@@ -22,7 +35,7 @@ export function classicHistogramRows(frames: DataFrame[]): DataFrame[] {
     const bound = le === '+Inf' ? Infinity : Number(le);
     const key = JSON.stringify([frame.refId, Object.entries(labels).sort()]);
     if (
-      !labels.__name__?.endsWith('_bucket') ||
+      !classicBucketMetric(frame) ||
       !le ||
       (le !== '+Inf' && !Number.isFinite(bound)) ||
       bounds.has(bound) ||

@@ -6,17 +6,35 @@ import { classicHistogramRows } from './classicHistogram';
 it('draws the same cells as heatmap rows with disjoint bucket counts', async () => {
   const time = { name: 'Time', type: FieldType.time, values: [1783137094497, 1783140694497, 1783144294497] };
   const bucket = (le: string, values: number[]) => ({
-    name: 'duration_seconds_bucket',
-    labels: { __name__: 'duration_seconds_bucket', le },
+    name: 'Value',
+    labels: { le },
     type: FieldType.number,
     values,
   });
-  const raw = ['+Inf', '0.1', '1'].map((le) =>
-    toDataFrame({ meta: { type: DataFrameType.TimeSeriesMulti }, fields: [time, bucket(le, [4, 12, 20])] })
+  const cumulative = [
+    bucket('+Inf', [2, 2, 2]),
+    bucket('0.1', [2, 0, 2]),
+    bucket('0.5', [2, 0, 2]),
+    bucket('1', [2, 2, 2]),
+  ];
+  const raw = cumulative.map((field) =>
+    toDataFrame({
+      meta: {
+        type: DataFrameType.TimeSeriesMulti,
+        executedQueryString: 'Expr: sum by (le) (rate(beyond_test_request_duration_seconds_bucket[1m]))\nStep: 15s',
+      },
+      fields: [time, field],
+    })
   );
   const expected = toDataFrame({
     meta: { type: DataFrameType.HeatmapRows },
-    fields: [time, bucket('0.1', [4, 12, 20]), bucket('1', [0, 0, 0]), bucket('+Inf', [0, 0, 0])],
+    fields: [
+      time,
+      bucket('0.1', [2, 0, 2]),
+      bucket('0.5', [0, 0, 0]),
+      bucket('1', [0, 2, 0]),
+      bucket('+Inf', [0, 0, 0]),
+    ],
   });
   const options = { filterValues: { le: 0 }, yAxis: { unit: 's' } };
   const actual = cellRects((await renderHeatmap(classicHistogramRows(raw), options)).seriesEvents);

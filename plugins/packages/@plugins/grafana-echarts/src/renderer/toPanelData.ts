@@ -1,7 +1,7 @@
 // The frames of the viz spec as the `PanelData` of the panel (`spec.11` to `spec.13`).
 import { type DataFrame, dataFrameFromJSON, DataTopic, dateTime, LoadingState, type TimeRange } from '@grafana/data';
 import { of } from 'rxjs';
-import { classicHistogramRows } from './classicHistogram';
+import { classicBucketMetric, classicHistogramRows } from './classicHistogram';
 import { frameWithoutCallOuts } from './callOuts';
 import { type PanelEntry } from './panels';
 import { orderedResults } from './results';
@@ -70,7 +70,7 @@ export function toSpecData(spec: VizSpec, entry: PanelEntry): SpecData {
   const series = frames.filter((frame) => !isAnnotation(frame));
   const rows = entry.family === 'heatmap' ? classicHistogramRows(series) : series;
   return {
-    classicHistogramMetric: rows === series ? undefined : rows[0].fields[1].labels?.__name__,
+    classicHistogramMetric: rows === series ? undefined : classicBucketMetric(series[0]),
     state: LoadingState.Done,
     series: runSystemTransformations(entry, rows),
     annotations: frames.filter(isAnnotation),
