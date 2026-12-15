@@ -47,7 +47,7 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 | Gradient mode                                                              | per-field `gradientMode`: None, Opacity and Hue on line series. Scheme draws as None; bars draw no gradient           | Partial   |
 | Fill below to                                                              | per-field `fillBelowTo` (override only): a band of two hidden stacked line series; not for stacked series or two axes | Partial   |
 | Bar alignment                                                              | per-field `barAlignment`: a bar series of Before or After is on a hidden x axis, moved by the ECharts `barGap`        | Supported |
-| Transform (Negative Y)                                                     | per-field `transform`; Constant is not supported                                                                      | Partial   |
+| Transform (Constant, Negative Y)                                           | per-field `transform`; Constant is a `markLine` at the first value. See "Notes / gaps"                                | Supported |
 | Connect null values                                                        | per-field `spanNulls` (Default tier): `true` -> `connectNulls`; a threshold (ms) spans shorter gaps                   | Supported |
 | Disconnect values                                                          | per-field `insertNulls`: a threshold (ms) adds a null row at each longer gap between two rows (`insertNullRows`)      | Supported |
 | Show points, point size                                                    | `showPoints` -> `series.showSymbol`, `pointSize` -> `symbolSize` (Default tier, and per field)                        | Supported |
@@ -156,6 +156,12 @@ byValue + bySeries).
   field with a different scale its own axis. Thus an override that sets Symlog or Logarithmic on only the second
   field of a unit has no effect. A symlog axis with a base of 10 has no ticks between the powers of 10 (core has
   the ticks 2 to 9 with no label). Percent stacking keeps the percent axis, with no symlog scale.
+- Transform: Constant draws one line across the plot at the first value of a line or point series, with the
+  color, width and dash of the series. The tooltip shows the first value at each time, as core.
+  Differences from core: a bar series ignores Constant, and a Constant series is not in a stack. In core, a bar
+  series draws the line and no bars, and the stack adds the value at one time only. Core also shows the value in
+  the tooltip at the times of the other frames. The chart shows it only at the times of the frame of the series.
+  With a fill opacity, core fills the area below the line across the plot. The chart draws only the line.
 - ECharts-only: a single panel can mix cartesian render types per field (e.g. one
   field as `bar` over others as `line`) via the `seriesType` override.
 - Bar alignment: each x axis draws its own cursor line in the All tooltip mode. The lines are at the same time when
