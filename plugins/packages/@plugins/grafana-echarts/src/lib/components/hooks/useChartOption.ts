@@ -19,7 +19,7 @@ import { applyTreemapBreadcrumb, restoreTreemapRoot } from 'lib/echarts/treemapD
 import { DISABLE_TIME_BRUSH_ACTION, ENABLE_TIME_BRUSH_ACTION } from 'lib/echarts/timeBrush';
 import { getTooltipTrigger } from 'lib/echarts/tooltip/option';
 import { type TooltipSink } from 'lib/echarts/tooltip/types';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type EChartsTooltipController } from '../tooltip/types';
 
 interface Options {
@@ -121,6 +121,7 @@ export function useChartOption(
 ): void {
   // A new size runs the build effect only for a family with a layout in pixels.
   const sizeKey = rebuildOnResize ? `${plotWidth}x${plotHeight}` : undefined;
+  const [fontLoadVersion, setFontLoadVersion] = useState(0);
   const optionsRef = useRef({ isGrafanaLegend, plotWidth, plotHeight, viewRoot, tooltipSink, reportTooltipTrigger });
   const brushChart = useRef<EChartsType | null>(null);
   const cursorAction = brushEnabled ? ENABLE_TIME_BRUSH_ACTION : DISABLE_TIME_BRUSH_ACTION;
@@ -140,6 +141,18 @@ export function useChartOption(
   useEffect(() => {
     optionsRef.current = { isGrafanaLegend, plotWidth, plotHeight, viewRoot, tooltipSink, reportTooltipTrigger };
   }, [isGrafanaLegend, plotHeight, plotWidth, reportTooltipTrigger, tooltipSink, viewRoot]);
+
+  // A size measured before its font loads uses the fallback font. Draw the panel again when the document
+  // loads a font, so the fitted text uses the loaded font.
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!fonts?.addEventListener) {
+      return;
+    }
+    const onFontsLoaded = () => setFontLoadVersion((version) => version + 1);
+    fonts.addEventListener('loadingdone', onFontsLoaded);
+    return () => fonts.removeEventListener('loadingdone', onFontsLoaded);
+  }, []);
 
   useEffect(() => {
     if (relationsViewRef.current?.variant !== variant) {
@@ -272,6 +285,7 @@ export function useChartOption(
   }, [
     chart,
     chartContext,
+    fontLoadVersion,
     geoViewKey,
     isGrafanaLegend,
     relationsViewRef,
