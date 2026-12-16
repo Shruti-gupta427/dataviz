@@ -11,8 +11,9 @@ import {
   makeHierarchyColorResolver,
 } from 'lib/echarts/options/hierarchy';
 import { DEFAULT_CHART_LEGEND } from 'lib/echarts/options/legend';
+import { unlistedIf } from 'lib/echarts/options/legendItems';
 import { getValueFormatter } from 'lib/echarts/style';
-import { getHiddenSeriesNames } from 'lib/grafana/fields/seriesConfig';
+import { getHiddenSeriesNames, isSeriesHiddenByName } from 'lib/grafana/fields/seriesConfig';
 import {
   type ChartContext,
   type ChartModule,
@@ -125,6 +126,8 @@ export const hierarchyChartModule: ChartModule = {
       color: frameColor ? frameColor(root, index, 0) : resolveColor(root.name, root.value, index, 0),
       yAxis: 1,
       disabled: hidden.has(root.name),
+      // A "Fields with name" override that names the node sets `hideFrom.legend`.
+      data: unlistedIf(isSeriesHiddenByName(ctx.fieldConfig, root.name, 'legend')),
       getItemKey: () => `hierarchy-${index}`,
       getDisplayValues: () => [],
     }));

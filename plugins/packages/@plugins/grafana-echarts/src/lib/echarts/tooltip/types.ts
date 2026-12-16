@@ -1,4 +1,4 @@
-import { type Field, type GrafanaTheme2, type ValueFormatter } from '@grafana/data';
+import { type Field, type FieldConfigSource, type GrafanaTheme2, type ValueFormatter } from '@grafana/data';
 import { type VizTooltipOptions } from '@grafana/schema';
 import { type TooltipOption } from 'echarts/types/dist/shared';
 import { type TimelineMode } from 'lib/grafana/timeline/types';
@@ -265,6 +265,11 @@ export interface TooltipModelOptions {
    * items hold only the axis values, so they use `0`.
    */
   multiValueOffset?: number;
+  /**
+   * The overrides of the panel. A multi-value tooltip reads `custom.hideFrom.tooltip` from the
+   * "Fields with name" overrides: one that names the item, or the field of a dimension.
+   */
+  fieldConfig?: FieldConfigSource;
 }
 
 /**
@@ -309,6 +314,8 @@ export interface HierarchyTooltipContext {
   totalRight?: number;
   /** The numeric fields sizing the nodes; the footer resolves the data links of the field of the node. */
   valueFields?: Field[];
+  /** The overrides that can hide the tooltip of a node by its name (`custom.hideFrom.tooltip`). */
+  fieldConfig?: FieldConfigSource;
 }
 
 /**
