@@ -444,8 +444,11 @@ export interface ChartModule {
    */
   getCells?(ctx: ChartContext, plot: SettledResizeDimensions): ChartCell[];
 
-  /** True when `buildOption` calculates its layout in pixels from the plot size. A panel resize then builds the option again. */
-  rebuildOnResize?: boolean;
+  /**
+   * True when `buildOption` calculates its layout in pixels from the plot size. A panel resize then builds the option again.
+   * A function decides for each render, like `singleTooltipOnly`.
+   */
+  rebuildOnResize?: boolean | ((ctx: ChartContext) => boolean);
 
   /**
    * The plot of a chart that can be higher than its panel, or nothing for a chart as high as its panel. `width`
