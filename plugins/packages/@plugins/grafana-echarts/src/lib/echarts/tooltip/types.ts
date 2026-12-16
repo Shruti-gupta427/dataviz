@@ -331,6 +331,12 @@ export interface StreamTooltipContext {
   theme: GrafanaTheme2;
   timeZone: string;
   formatValue: ValueFormatter;
+  /**
+   * The time under the cursor. The river emits one graphic per layer, so ECharts'
+   * item params give the layer index but not the point within the layer; the
+   * hovered point is the one nearest this time.
+   */
+  tooltipPointerTime?: () => number | null;
 }
 
 /** Theme + formatting context the binned heatmap tooltip needs to match Grafana. */

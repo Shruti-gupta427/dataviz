@@ -165,6 +165,12 @@ export interface BaseOptionParts {
   plotTop?: number;
   /** The frame that the user zoomed into, in a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
   viewRoot?: string;
+  /**
+   * The time under the pointer, for a family whose tooltip has to find the
+   * hovered point itself. The theme river draws one graphic for a whole layer, so
+   * its item params carry the layer index but not the point within it.
+   */
+  tooltipPointerTime?: () => number | null;
 }
 
 /**
