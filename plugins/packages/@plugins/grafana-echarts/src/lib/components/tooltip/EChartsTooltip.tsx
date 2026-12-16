@@ -288,6 +288,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
  * with the focused field's data links and label-based ad-hoc filters.
  * A hovered annotation marker shows the annotation under the header ({@link AnnotationTooltipContent}),
  * and the data links of the annotation frame in the footer. The tooltip is under the marker.
+ * A hovered exemplar marker shows the fields of the exemplar, and their data links in the footer.
+ * https://github.com/grafana/grafana/blob/main/public/app/features/visualization/data-hover/ExemplarTooltip.tsx
  * The footer of a data tooltip has an "Add annotation" button when the caller gives `annotate`.
  * The header of a pinned annotation that Grafana saved has the "Edit" and "Delete" buttons, as core
  * `AnnotationTooltip`, when `PanelContext.canEditAnnotations` and `canDeleteAnnotations` permit. Difference
@@ -371,10 +373,10 @@ export const EChartsTooltip: React.FC<Props> = ({
   // receives pointer events when pinned). Mirrors core Grafana, which shows the
   // links/filters footer for the focused series once pinned.
   let footer: React.ReactNode = null;
-  if (model.annotation != null) {
-    // The data links of the annotation frame, also on hover, as core `AnnotationTooltip`. No
-    // filters and no "Add annotation" button.
-    const dataLinks = collectDataLinks(model.annotation.sources ?? []);
+  if (model.annotation != null || model.exemplar != null) {
+    // The data links of the annotation or the exemplar, also on hover, as core `AnnotationTooltip` and
+    // `ExemplarTooltip`. No filters and no "Add annotation" button.
+    const dataLinks = collectDataLinks(model.annotation?.sources ?? model.exemplar?.sources ?? []);
     if (dataLinks.length > 0) {
       footer = <VizTooltipFooter dataLinks={dataLinks} />;
     }
@@ -480,7 +482,8 @@ export const EChartsTooltip: React.FC<Props> = ({
             <VizTooltipContent
               items={items}
               isPinned={pinned}
-              scrollable={isTooltipScrollable({ mode, maxHeight })}
+              // Core `ExemplarTooltip` scrolls with a max height in each tooltip mode.
+              scrollable={model.exemplar != null ? maxHeight != null : isTooltipScrollable({ mode, maxHeight })}
               maxHeight={maxHeight}
             />
           )}
