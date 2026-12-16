@@ -41,6 +41,7 @@ import { TimeZoomOutContext } from './TimeZoomOutContext';
 import { ChartInitContext } from './chartInitContext';
 import { type ReplacedChartState, readReplacedChartState, useChartOption } from './hooks/useChartOption';
 import { useChartResize } from './hooks/useChartResize';
+import { useGutterSync } from './hooks/useGutterSync';
 import { useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useRelationsPersistence } from './hooks/useRelationsPersistence';
 import { ResetZoomButton } from './ResetZoomButton';
@@ -66,6 +67,8 @@ interface Props {
   /** Chart-area size allocated by VizLayout. */
   width: number;
   height: number;
+  /** Width of the panel: the chart area, and a legend on its right. */
+  panelWidth: number;
   /**
    * Filled with the ECharts instance for the panel's siblings — the Grafana DOM
    * legend is rendered by `VizLayout`, outside this component, and its hover
@@ -92,6 +95,7 @@ export const EChart: React.FC<Props> = ({
   onOptionsChange,
   width,
   height,
+  panelWidth,
   instanceRef,
   relationsViewRef,
   onViewportNotices,
@@ -207,8 +211,10 @@ export const EChart: React.FC<Props> = ({
   }, [onViewportNotices, viewportNotices]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollbarWidth, setScrollbarWidth] = useState(0);
+  // The padding that aligns the plot with the plots of the other panels of the dashboard.
+  const gutter = useGutterSync(isPreview ? null : chart, scrollRef, { chartContext, width, height, panelWidth });
   // A classic scrollbar takes space in the box, so the plot is narrower by its width and the bars stay visible.
-  const plotWidth = width - scrollbarWidth;
+  const plotWidth = Math.max(0, width - scrollbarWidth - gutter.left - gutter.right);
   const plotHeight = Math.max(height, viewport?.minHeight ?? 0);
   const scrolls = plotHeight > height;
   useLayoutEffect(() => {
@@ -316,7 +322,7 @@ export const EChart: React.FC<Props> = ({
     axisRange,
     onChangeTimeRange,
     chartContext.timeZone,
-    width,
+    plotWidth,
     pan ?? undefined
   );
   // Pan of a y axis with a drag of its labels (issue #559). The pan does not change the time range.
@@ -348,9 +354,9 @@ export const EChart: React.FC<Props> = ({
   const touchTime = useMemo(
     () =>
       timeAxis && pan !== null
-        ? { range: axisRange, onChangeTimeRange, timeZone: chartContext.timeZone, plotWidth: width, zoomOut, host: pan }
+        ? { range: axisRange, onChangeTimeRange, timeZone: chartContext.timeZone, plotWidth, zoomOut, host: pan }
         : null,
-    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, width, zoomOut]
+    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, plotWidth, zoomOut]
   );
   // The points of the touch navigation, made on the first touch after the data changes.
   const getTouchPoints = useMemo(() => {
@@ -386,7 +392,14 @@ export const EChart: React.FC<Props> = ({
       {/* A scroll moves the chart under the tooltip, so the tooltip closes. */}
       <div
         ref={scrollRef}
-        style={{ width, height, overflow: scrolls ? 'hidden auto' : undefined }}
+        style={{
+          width,
+          height,
+          overflow: scrolls ? 'hidden auto' : undefined,
+          boxSizing: 'border-box',
+          paddingLeft: gutter.left,
+          paddingRight: gutter.right,
+        }}
         onScroll={dismissTooltip}
       >
         <div
