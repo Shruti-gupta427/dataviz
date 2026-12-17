@@ -145,6 +145,7 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
           },
         ]
   );
+  const { interval, customValues } = getXTickInterval(bounds, input.plotWidth, scale, range);
 
   return {
     ...cartesianCategoryDefaultOptions,
@@ -165,16 +166,19 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
         // https://echarts.apache.org/en/option.html#xAxis.logBase
         ...(scale.type === 'log' ? { type: 'log' as const, logBase: 2 } : { type: 'value' as const }),
         ...range,
-        ...getXTickInterval(bounds, input.plotWidth, scale, range),
+        ...(interval != null && { interval }),
       },
       axisStyle,
       {
         zlevel: options.zLevel?.axis,
+        // The grid lines follow the `axisTick` values.
+        ...(customValues && { axisTick: { customValues } }),
         // Hide a label that overlaps another, as core drops labels by their measured width (`values`).
         // https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
         axisLabel: {
           ...getXTickSpacing({ plotWidth: undefined, labelWidth: undefined }).axisLabel,
           ...getXTickRotate(options.xTickRotate),
+          ...(customValues && { customValues }),
           formatter: getXLabelFormatter(model, bounds, theme, scale),
         },
       }
@@ -581,7 +585,8 @@ function getXLabelFormatter(model: HistogramModel, bounds: BucketBounds, theme: 
 /**
  * Put the x ticks on the bucket bounds, as core `xSplits`: one tick every `skip` buckets, so the labels are
  * at least `X_TICK_MIN_SPACE` px apart, and there are no more than `MAX_X_TICKS` ticks. Only buckets of one size,
- * a log axis and a symlog axis get this. Else ECharts selects the ticks.
+ * a log axis and a symlog axis get this. Else ECharts selects the ticks. Buckets of one size with a bucket offset
+ * get the ticks as `customValues`, on multiples of the bucket size.
  * https://echarts.apache.org/en/option.html#xAxis.interval
  */
 function getXTickInterval(
@@ -589,7 +594,7 @@ function getXTickInterval(
   plotWidth: number | undefined,
   scale: HistogramXScale,
   range: { min?: number; max?: number }
-): { interval?: number } {
+): { interval?: number; customValues?: number[] } {
   // Core has a tick for each position of an ordinal axis (`incrs: [1]`).
   if (bounds.ordinal) {
     return { interval: 1 };
@@ -615,7 +620,21 @@ function getXTickInterval(
   }
   const bucketPx = plotWidth ? (plotWidth * size) / (max - min) : X_TICK_MIN_SPACE;
   const skip = Math.max(1, Math.ceil(X_TICK_MIN_SPACE / bucketPx), Math.ceil((max - min) / size / MAX_X_TICKS));
-  return { interval: size * skip };
+  const step = size * skip;
+  // Core starts the ticks at the multiple of the bucket size at or below the min (`firstSplit`).
+  const first = round(Math.floor(round(min / size)) * size);
+  if (first === min) {
+    return { interval: step };
+  }
+  // With a bucket offset the min is not such a multiple. ECharts starts an interval at the axis min, so the
+  // ticks are custom values. https://echarts.apache.org/en/option.html#xAxis.axisTick.customValues
+  const customValues: number[] = [];
+  for (let tick = first; tick <= max; tick = round(tick + step)) {
+    if (tick >= min) {
+      customValues.push(tick);
+    }
+  }
+  return { customValues };
 }
 
 /** The values of a field as numbers. */

@@ -109,6 +109,26 @@ describe('buildHistogramOption', () => {
     expect(option.xAxis).toMatchObject({ type: 'value', min: 0, max: 20, interval: 10 });
   });
 
+  it('puts the x ticks on multiples of the bucket size with a bucket offset, as core xSplits', () => {
+    // The buckets are -5 to 5 and 5 to 15. Core starts the ticks at -10, which is out of the range.
+    const model = buildHistogramModel(twoSeries, { bucketSize: 10, bucketOffset: 5 }, theme)!;
+    const option = buildHistogramOption({
+      model,
+      theme,
+      options: { legend } as unknown as PanelOptions,
+      fieldConfig: noOverrides,
+      isGrafanaLegend: true,
+      plotWidth: 400,
+    });
+    expect(option.xAxis).toMatchObject({
+      min: -5,
+      max: 15,
+      axisTick: { customValues: [0, 10] },
+      axisLabel: { customValues: [0, 10] },
+    });
+    expect(option.xAxis).not.toHaveProperty('interval');
+  });
+
   it('rotates the x labels with "X tick rotation", and sets no rotation for 0', () => {
     const xAxisFor = (xTickRotate: number) =>
       buildHistogramOption({
