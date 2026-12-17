@@ -24,7 +24,8 @@ import { getCanvasEvents, getComponent, getSeriesCanvasEvents, height, waitForFi
 describe('Panel canvas renders', () => {
   // `editorMode: 'advanced'` lets the suites pass their advanced options as-is.
   // In Default mode `applyEditorModeDefaults` resets those options to their defaults;
-  // `ANIMATION_ENABLED_DEFAULT` is `false`, so the animation stays off.
+  // `ANIMATION_ENABLED_DEFAULT` is `false`, so the animation stays off. One baseline in
+  // "advanced options" draws that reset.
   describe('cartesian', () => {
     const frame = toDataFrame({
       fields: [
@@ -315,6 +316,19 @@ describe('Panel canvas renders', () => {
 
       it('shows value labels (Always)', async () => {
         const { defaultEvents, seriesEvents } = await renderCartesian([barFrame], 'bar', { showValues: 'always' });
+        expect(normalizeCanvasEvents(seriesEvents)).toMatchCanvasSnapshot(defaultEvents, {
+          width,
+          height,
+        });
+      });
+
+      // `editorMode`: Default mode draws the default of an Advanced option, not its stored value.
+      it('draws the value labels at the top in Default mode, with a stored position of inside', async () => {
+        const { defaultEvents, seriesEvents } = await renderCartesian([barFrame], 'bar', {
+          editorMode: 'default',
+          showValues: 'always',
+          valueLabelPosition: 'inside',
+        });
         expect(normalizeCanvasEvents(seriesEvents)).toMatchCanvasSnapshot(defaultEvents, {
           width,
           height,
