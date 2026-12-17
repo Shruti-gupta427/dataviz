@@ -3048,6 +3048,13 @@
         "schema": { "type": "string" }
       },
       {
+        "path": "boxplotShowMean",
+        "description": "Draw the mean of each box as a marker. Only a box that is calculated from raw values has a mean.",
+        "tier": "default",
+        "default": false,
+        "schema": { "type": "boolean" }
+      },
+      {
         "path": "showValues",
         "description": "Show value labels. Auto labels the bars and hides the labels that overlap; Always labels every point.",
         "tier": "default",
