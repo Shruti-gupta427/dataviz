@@ -53,6 +53,7 @@ import {
   type SeriesType,
 } from 'editor/types';
 import {
+  type SyncedTooltip,
   type TooltipFieldResolver,
   type TooltipSink,
   type TooltipValueFormatterResolver,
@@ -572,6 +573,13 @@ export interface ChartModule {
    * https://echarts.apache.org/en/option.html#tooltip
    */
   getTooltipOption?(ctx: ChartContext): TooltipOption | undefined;
+
+  /**
+   * The tooltip at the time of another panel, for the shared crosshair and shared tooltip of the dashboard (see
+   * `useCursorSync`). It has the All rows, also when the panel tooltip is Single, as core. With `undefined`, the
+   * panel does not take part: it publishes no time and draws no line.
+   */
+  getSyncedTooltip?(ctx: ChartContext): SyncedTooltip | undefined;
 
   /**
    * The family has no meaningful "All" tooltip, so a persisted
