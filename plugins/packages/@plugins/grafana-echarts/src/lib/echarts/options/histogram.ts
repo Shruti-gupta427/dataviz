@@ -66,6 +66,9 @@ const X_LABEL_OVERHANG = 16;
 // `outerBounds` holds a rotated label in full, so the grid needs only the default 8 px padding on the right.
 const ROTATED_RIGHT_PADDING = 8;
 
+/** The tolerance of the check that an x bound is a multiple of the bucket size, as a part of the bucket size. */
+const X_TICK_TOLERANCE = 1e-6;
+
 /** The relative tolerance of the bucket factor of a symlog axis. */
 const SYMLOG_FACTOR_TOLERANCE = 1e-6;
 
@@ -622,16 +625,19 @@ function getXTickInterval(
   const skip = Math.max(1, Math.ceil(X_TICK_MIN_SPACE / bucketPx), Math.ceil((max - min) / size / MAX_X_TICKS));
   const step = size * skip;
   // Core starts the ticks at the multiple of the bucket size at or below the min (`firstSplit`).
-  const first = round(Math.floor(round(min / size)) * size);
-  if (first === min) {
+  // The tolerance is a part of the bucket size, because a large bound has a float error that is larger than 1e-9.
+  const tolerance = size * X_TICK_TOLERANCE;
+  const first = Math.floor(min / size + X_TICK_TOLERANCE) * size;
+  if (Math.abs(first - min) <= tolerance) {
     return { interval: step };
   }
   // With a bucket offset the min is not such a multiple. ECharts starts an interval at the axis min, so the
   // ticks are custom values. https://echarts.apache.org/en/option.html#xAxis.axisTick.customValues
   const customValues: number[] = [];
-  for (let tick = first; tick <= max; tick = round(tick + step)) {
-    if (tick >= min) {
-      customValues.push(tick);
+  for (let i = 0, tick = first; tick <= max + tolerance; i++, tick = first + i * step) {
+    if (tick >= min - tolerance) {
+      // Fifteen significant digits round away the float error of the product.
+      customValues.push(Number(tick.toPrecision(15)));
     }
   }
   return { customValues };

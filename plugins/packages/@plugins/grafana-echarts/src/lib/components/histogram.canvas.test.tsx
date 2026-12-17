@@ -72,6 +72,17 @@ describe('cartesian histogram', () => {
     });
   });
 
+  it('draws the x ticks on multiples of the bucket size with a bucket offset', async () => {
+    const { defaultEvents, axisEvents, seriesEvents } = await renderHistogram([values({ Height: heights })], {
+      bucketSize: 10,
+      bucketOffset: 5,
+    });
+    expect(normalizeCanvasEvents([...axisEvents, ...seriesEvents])).toMatchCanvasSnapshot(defaultEvents, {
+      width,
+      height,
+    });
+  });
+
   it('stacks the buckets of two fields with Stacking Normal', async () => {
     const { defaultEvents, axisEvents, seriesEvents } = await renderHistogram(
       [values({ Height: heights, Taller: taller })],
