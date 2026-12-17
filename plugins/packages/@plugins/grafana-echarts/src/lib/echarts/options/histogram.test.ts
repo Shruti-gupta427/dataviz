@@ -1,10 +1,13 @@
 import {
+  ByNamesMatcherMode,
   createTheme,
   DataFrameType,
   dateTime,
   type DataFrame,
   type Field,
   type FieldConfig,
+  type FieldConfigSource,
+  FieldMatcherID,
   FieldType,
   MappingType,
   toDataFrame,
@@ -496,7 +499,12 @@ describe('histogram field settings', () => {
 
   // The Axis options of the first count field set the count axis (#411).
   describe('the Axis options', () => {
-    const yAxisOf = (custom: Record<string, unknown>, config: FieldConfig = {}, second?: Record<string, unknown>) => {
+    const yAxisOf = (
+      custom: Record<string, unknown>,
+      config: FieldConfig = {},
+      second?: Record<string, unknown>,
+      plotHeight?: number
+    ) => {
       const fields: Parameters<typeof customFrame>[0] = [['A', [1, 2, 11], custom]];
       if (second) {
         fields.push(['B', [3, 4, 12], second]);
@@ -509,6 +517,7 @@ describe('histogram field settings', () => {
         options: { legend, ...noPanelOptions } as PanelOptions,
         fieldConfig: noOverrides,
         isGrafanaLegend: true,
+        plotHeight,
       });
       const color = (option.series as CustomSeriesOption[])[0].itemStyle?.color;
       return { yAxis: option.yAxis as ValueAxisBaseOption & YAXisOption, grid: option.grid as GridOption, color };
@@ -589,6 +598,82 @@ describe('histogram field settings', () => {
     it('keeps the axis at 0 to 100% with Stacking 100%', () => {
       const { yAxis } = yAxisOf({ ...stack(StackingMode.Percent), axisSoftMax: 50 });
       expect(range(yAxis)).toEqual([0, 1]);
+      expect(range(yAxisOf({ ...stack(StackingMode.Percent) }, {}, undefined, 330).yAxis)).toEqual([0, 1]);
+    });
+
+    // The bar tops are 2 and 1. Core pads 10% of that range above the highest bar (#1001).
+    it('pads the count axis above the highest bar as core, with whole ticks, when the plot height is known', () => {
+      const { yAxis } = yAxisOf({}, {}, undefined, 330);
+      expect(range(yAxis)).toEqual([undefined, 2.1]);
+      expect(yAxis.axisTick?.customValues).toEqual([0, 1, 2]);
+      expect(yAxis.axisLabel?.customValues).toEqual([0, 1, 2]);
+      // A Soft max above the bars is the end of the axis. A Soft max below them does not remove the pad.
+      expect(range(yAxisOf({ axisSoftMax: 50 }, {}, undefined, 330).yAxis)).toEqual([undefined, 50]);
+      expect(range(yAxisOf({ axisSoftMax: 1 }, {}, undefined, 330).yAxis)).toEqual([undefined, 2.1]);
+    });
+
+    /** The count axis of a frame that has buckets, at a plot height of 330 px. */
+    const bucketAxisOf = (counts: Record<string, number[]>, fieldConfig: FieldConfigSource = noOverrides) => {
+      const buckets = toDataFrame({
+        fields: [
+          { name: 'xMin', type: FieldType.number, values: [0, 1, 2] },
+          { name: 'xMax', type: FieldType.number, values: [1, 2, 3] },
+          ...Object.entries(counts).map(([name, values]) => ({ name, type: FieldType.number, values })),
+        ],
+      });
+      const option = buildHistogramOption({
+        model: buildHistogramModel([buckets], {}, theme)!,
+        theme,
+        options: { legend } as unknown as PanelOptions,
+        fieldConfig,
+        isGrafanaLegend: true,
+        plotHeight: 330,
+      });
+      return option.yAxis as ValueAxisBaseOption & YAXisOption;
+    };
+    const labelsOf = (yAxis: ValueAxisBaseOption) => {
+      const format = yAxis.axisLabel?.formatter as (value: number) => string;
+      return (yAxis.axisLabel?.customValues as number[]).map(format);
+    };
+
+    it('uses the ticks of core, with decimals, for counts that are not whole numbers', () => {
+      const yAxis = bucketAxisOf({ count: [0.2, 0.5, 0.1] });
+      expect(range(yAxis)).toEqual([undefined, 0.54]);
+      expect(yAxis.axisTick?.customValues).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5]);
+      expect(labelsOf(yAxis)).toEqual(['0', '0.1', '0.2', '0.3', '0.4', '0.5']);
+      // The end of the axis is not a tick. Its label is empty, so ECharts keeps no space for it.
+      expect((yAxis.axisLabel?.formatter as (value: number) => string)(0.54)).toBe('');
+    });
+
+    // Regression: the tick step of these counts is below 1e-12, and the loop of the ticks did not end.
+    it('draws ticks for counts below 1e-12', () => {
+      const yAxis = bucketAxisOf({ count: [0, 1e-12, 0] });
+      expect(range(yAxis)).toEqual([undefined, 1.1e-12]);
+      expect(yAxis.axisTick?.customValues).toEqual([0, 2e-13, 4e-13, 6e-13, 8e-13, 1e-12]);
+      expect(labelsOf(yAxis).every((label) => label !== '')).toBe(true);
+    });
+
+    it('does not count a hidden series for the pad', () => {
+      const hideHigh = {
+        defaults: {},
+        overrides: [
+          {
+            __systemRef: 'hideSeriesFrom',
+            matcher: { id: FieldMatcherID.byNames, options: { mode: ByNamesMatcherMode.exclude, names: ['low'] } },
+            properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: true } }],
+          },
+        ],
+      };
+      const counts = { low: [1, 2, 1], high: [10, 20, 10] };
+      expect(range(bucketAxisOf(counts))).toEqual([undefined, 22]);
+      // The tops of `low` are 1 and 2: the pad is 10% of that range.
+      expect(range(bucketAxisOf(counts, hideHigh))).toEqual([undefined, 2.1]);
+    });
+
+    it('keeps the axis of ECharts when each count is 0', () => {
+      const yAxis = bucketAxisOf({ count: [0, 0, 0] });
+      expect(range(yAxis)).toEqual([undefined, undefined]);
+      expect(yAxis.axisTick?.customValues).toBeUndefined();
     });
   });
 

@@ -6,13 +6,20 @@ import {
   getDisplayProcessor,
   type GrafanaTheme2,
 } from '@grafana/data';
-import { AxisPlacement, GraphGradientMode, StackingMode, TooltipDisplayMode } from '@grafana/schema';
+import {
+  AxisPlacement,
+  type GraphFieldConfig,
+  GraphGradientMode,
+  StackingMode,
+  TooltipDisplayMode,
+} from '@grafana/schema';
 import { type CustomSeriesOption, type CustomSeriesRenderItem, type LinearGradientObject } from 'echarts';
 import { type TopLevelFormatterParams } from 'echarts/types/dist/shared';
-import { type XAXisOption } from 'echarts/types/src/coord/cartesian/AxisModel';
+import { type XAXisOption, type YAXisOption } from 'echarts/types/src/coord/cartesian/AxisModel';
 import { buildCartesianYAxes, getAxisGridSpacing } from 'lib/echarts/axes/yAxes';
+import { getCoreYAxisTicks } from 'lib/echarts/axes/yTicks';
 import { type HistogramModel, isOrdinalHistogram } from 'lib/echarts/converters/histogram';
-import { getCartesianGrid, OUTER_BOUNDS_GRID } from 'lib/echarts/grid/grid';
+import { getCartesianGrid, OUTER_BOUNDS_GRID, X_AXIS_SPACE } from 'lib/echarts/grid/grid';
 import { clipRectByRect } from 'lib/echarts/options/binnedHeatmap';
 import { getBarFillColor } from 'lib/echarts/options/bars';
 import { getScaleGradientStops } from 'lib/echarts/plotGradient';
@@ -83,6 +90,7 @@ export interface HistogramOptionInput {
   fieldConfig: FieldConfigSource;
   isGrafanaLegend: boolean;
   plotWidth?: number;
+  plotHeight?: number;
   tooltipSink?: TooltipSink;
 }
 
@@ -136,6 +144,45 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
     percentFields: percent ? new Set(countAxisFields) : undefined,
     colorOf: () => colors[0],
   });
+  // Core pads the count axis above the highest bar: `uPlot.rangeNum` of the bar tops, with a soft min of 0
+  // (core `prepConfig`). `topRange` has only the shown fields and the buckets in the x range, as the uPlot scale
+  // of core. A 100% axis has no pad.
+  // ECharts puts a label on an axis end that is not on a tick, so the pad needs the tick values of core. They
+  // need the plot height. Before the height is known, the axis ends at the highest bar.
+  const countCustom: GraphFieldConfig = getFieldConfigFromField(countAxisFields[0]).custom ?? {};
+  // With no bar (each count is 0), core `rangeNum` gives 0 to 100. The axis then stays as ECharts fits it.
+  const countAxis =
+    percent || !(topRange[1] > 0)
+      ? undefined
+      : getCoreYAxisTicks(
+          {
+            dataMin: topRange[0],
+            dataMax: topRange[1],
+            softMin: 0,
+            softMax: countCustom.axisSoftMax ?? undefined,
+          },
+          (input.plotHeight ?? 0) - X_AXIS_SPACE
+        );
+  // Whole counts get no tick between two whole numbers. A frame that has buckets can have counts that are not
+  // whole (rates). They get the ticks of core, with the decimals of the tick step.
+  const whole = rows.every((bars, i) => hidden.has(model.names[i]) || bars.every((bar) => Number.isInteger(bar[TOP])));
+  const countTicks = whole ? countAxis?.ticks?.filter(Number.isInteger) : countAxis?.ticks;
+  const tickDecimals = whole ? undefined : countAxis?.decimals;
+  // The axis is also the style argument, so its label, tick and grid line options stay.
+  // https://echarts.apache.org/en/option.html#yAxis.axisTick.customValues
+  const yAxis =
+    countAxis && countTicks
+      ? mergeAxisStyle<YAXisOption>(axes.yAxis[0], axes.yAxis[0], {
+          max: countAxis.max,
+          axisTick: { customValues: countTicks },
+          axisLabel: {
+            customValues: countTicks,
+            // ECharts keeps space for the label of the axis end, which it does not draw. An empty label has no width.
+            formatter: (value: number) =>
+              countTicks.includes(value) ? formattedValueToString(countDisplay(value, tickDecimals)) : '',
+          },
+        })
+      : axes.yAxis[0];
   const spacing = getAxisGridSpacing(axes);
   const hasAxisName = (axes.leftNameCount ?? 0) + (axes.rightNameCount ?? 0) > 0;
 
@@ -199,7 +246,7 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
         },
       }
     ),
-    yAxis: axes.yAxis[0],
+    yAxis,
     series,
   };
 }
