@@ -225,8 +225,8 @@ describe('multivariate (parallel) canvas renders', () => {
       });
     });
 
-    // A null value leaves a gap on that axis rather than plotting a zero, so the
-    // polyline breaks there.
+    // A null value skips that axis on the parallel line: the line goes straight
+    // from the axis before to the axis after, with no break.
     it('null gap (a missing value breaks the polyline)', async () => {
       const gapFrame = toDataFrame({
         fields: [
