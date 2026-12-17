@@ -175,7 +175,8 @@ An entry of `charts` can have `presets` (`delivery.39`). A preset is a named gro
 - The build has no data, so the file has each preset of the panel, with the values for unknown data. In Grafana, the presets supplier shows only the presets that fit the data.
 - A chart gets the presets of its panel that do not set a different chart. For example, the `sankey` chart gets only the relations preset with `seriesType: "sankey"`.
 - The `name` is the display name of the preset in lower case, with `-` between the words, for example `threshold-value`. Do not change the display name of a preset: the model sends the `name`.
-- A preset keeps only the values of the options that the lists of the chart have. So a preset has no option of the chart row, of `LEFT_OUT`, or of a different chart of the panel, and no option that shows only after a change of another option.
+- A preset keeps only the values of the options that the lists of the chart have. So a preset has no option of the chart row, of `LEFT_OUT`, or of a different chart of the panel.
+- A chart does not get a preset that changes an option that the builder hides for the chart row, because the model cannot set that option. For example, the stat preset `list` sets `wideLayout: false`, and the builder shows `wideLayout` only for some text modes. The relations preset `time-network` sets `relationsTimeSlider: true`, and the builder shows that option only for data with a time range. A hidden option that the preset sets to its default changes nothing, so the preset stays.
 - `chartOptions.ts` fails for a preset value that is not a registered option of the panel, and for a preset with a field override. The file cannot give such a value.
 
 `check:renderer` fails for a preset name that is not unique in the chart, for a key that is not a `path` of the list, and for a value that does not validate against the `schema` of its entry.

@@ -6928,28 +6928,6 @@
           "legend.showLegend": true,
           "legend.placement": "bottom"
         }
-      },
-      {
-        "name": "time-network",
-        "description": "Show how a network changes over a time range.",
-        "options": {
-          "relationsShowNodeLabels": true,
-          "relationsShowNodeValues": false,
-          "relationsHideOverlappingLabels": true,
-          "relationsLabelOverflow": "truncate",
-          "relationsLabelWidth": 120,
-          "relationsLayout": "circular",
-          "relationsNodeSize": 20,
-          "relationsLayoutAnimation": false,
-          "relationsZoom": true,
-          "relationsPan": true,
-          "relationsFocusAdjacency": true,
-          "relationsLinkColor": "gradient",
-          "relationsEdgeArrows": true,
-          "relationsShowEdgeValues": true,
-          "legend.showLegend": true,
-          "legend.placement": "right"
-        }
       }
     ]
   },
@@ -11598,19 +11576,6 @@
           "colorMode": "none",
           "graphMode": "area",
           "justifyMode": "auto",
-          "showPercentChange": false
-        },
-        "fieldConfig": { "color": { "mode": "fixed", "fixedColor": "blue" } }
-      },
-      {
-        "name": "list",
-        "description": "Compact horizontal list, centered, name and value, sparkline",
-        "options": {
-          "orientation": "horizontal",
-          "textMode": "value_and_name",
-          "colorMode": "none",
-          "graphMode": "area",
-          "justifyMode": "center",
           "showPercentChange": false
         },
         "fieldConfig": { "color": { "mode": "fixed", "fixedColor": "blue" } }

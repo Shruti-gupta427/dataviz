@@ -47,10 +47,13 @@ describe('chartOptions.json', () => {
   // only the values of its lists.
   it('gives each chart the presets of its panel', () => {
     const names = (chart: string) => charts[chart].presets?.map((preset) => preset.name);
-    expect(names('nodeGraph')).toEqual(['service-topology', 'circular-network', 'time-network']);
+    // No `time-network`: it needs `relationsTimeSlider`, which the builder hides with no data.
+    expect(names('nodeGraph')).toEqual(['service-topology', 'circular-network']);
     expect(names('sankey')).toEqual(['weighted-flow']);
     expect(names('chord')).toEqual(['mutual-relations']);
-    expect(names('stat')).toHaveLength(8);
+    // No `list`: it needs `wideLayout`, which the builder hides for the default text mode.
+    expect(names('stat')).toHaveLength(7);
+    expect(names('stat')).not.toContain('list');
     expect(names('timeseries')).toBeUndefined();
     expect(charts.parallel.presets).toEqual([
       {
@@ -59,7 +62,7 @@ describe('chartOptions.json', () => {
         options: { parallelSmooth: true, parallelLayout: 'horizontal', parallelLineOpacity: 100 },
       },
     ]);
-    expect(charts.stat.presets?.[5].fieldConfig).toEqual({ color: { mode: 'fixed', fixedColor: 'blue' } });
+    expect(charts.stat.presets?.[4].fieldConfig).toEqual({ color: { mode: 'fixed', fixedColor: 'blue' } });
   });
 
   // contract-rule: delivery.18. Grafana draws an unknown color mode with the thresholds colors, and ignores a

@@ -461,45 +461,63 @@ function presetValues(source: unknown, list: ChartOption[]) {
  */
 function chartPresets(row: (typeof chartTypes.charts)[number], lists: ChartOptionLists, problems: string[]) {
   const rowValues = rowOptions(row);
-  const registered = registeredPanelOptions(row).map(({ item }) => item.path);
+  const items = registeredPanelOptions(row);
+  const registered = items.map(({ item }) => item.path);
   const fieldIds = registeredFieldOptions(row).map((item) => item.id);
   const names = new Set<string>();
-  return (PRESETS[row.panel] ?? [])
-    .filter(({ options = {} }) =>
-      Object.entries(rowValues).every(([key, value]) => options[key] === undefined || options[key] === value)
-    )
-    .map(({ name = '', description = '', options = {}, fieldConfig }): ChartPreset => {
-      // shortcut: the name comes from the display name, so a new display name is a new preset name. Give each
-      // preset a fixed id when Grafana translates the display names.
-      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const at = `PRESETS.${row.panel} ${name}`;
-      if (id === '' || names.has(id) || description === '') {
-        problems.push(`${at}: a preset needs a description and a name that no other preset of the chart has`);
-      }
-      names.add(id);
-      for (const path of leafPaths(options)) {
-        if (![...registered, ...Object.keys(rowValues)].some((start) => isAtOrInside(path, start))) {
-          problems.push(`${at}: ${path} is not a registered panel option`);
+  // An option that the builder hides for the chart row is not in the list, so the model cannot set it.
+  const hidden = items.filter(
+    ({ item, tier }) =>
+      tier === undefined && !(item.path in LEFT_OUT) && !Object.keys(rowValues).some((key) => item.path === key)
+  );
+  return (
+    (PRESETS[row.panel] ?? [])
+      .filter(({ options = {} }) =>
+        Object.entries(rowValues).every(([key, value]) => options[key] === undefined || options[key] === value)
+      )
+      // A preset that changes a hidden option needs a value that the file cannot give. Without the value it is a
+      // different preset, so the chart does not get it. A hidden option at its default changes nothing. A switch
+      // with no default is off, so `false` is its default.
+      .filter(({ options = {} }) =>
+        hidden.every(({ item }) => {
+          const value = valueAt(options, item.path);
+          const unchanged = JSON.stringify(value) === JSON.stringify(item.defaultValue ?? false);
+          return value === undefined || unchanged;
+        })
+      )
+      .map(({ name = '', description = '', options = {}, fieldConfig }): ChartPreset => {
+        // shortcut: the name comes from the display name, so a new display name is a new preset name. Give each
+        // preset a fixed id when Grafana translates the display names.
+        const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const at = `PRESETS.${row.panel} ${name}`;
+        if (id === '' || names.has(id) || description === '') {
+          problems.push(`${at}: a preset needs a description and a name that no other preset of the chart has`);
         }
-      }
-      // A field option of the panel is a standard option, or a custom option (`custom.<id>`).
-      for (const path of leafPaths(fieldConfig?.defaults)) {
-        if (!fieldIds.some((fieldId) => isAtOrInside(path, fieldId))) {
-          problems.push(`${at}: ${path} is not a registered field option`);
+        names.add(id);
+        for (const path of leafPaths(options)) {
+          if (![...registered, ...Object.keys(rowValues)].some((start) => isAtOrInside(path, start))) {
+            problems.push(`${at}: ${path} is not a registered panel option`);
+          }
         }
-      }
-      if (fieldConfig?.overrides.length) {
-        problems.push(`${at}: a preset of chart-options.json cannot have a field override`);
-      }
-      const values = presetValues(options, lists.options);
-      const fieldValues = presetValues(fieldConfig?.defaults, lists.fieldConfig);
-      return {
-        name: id,
-        description: description.replace(/\s+/g, ' ').trim(),
-        ...(values && { options: values }),
-        ...(fieldValues && { fieldConfig: fieldValues }),
-      };
-    });
+        // A field option of the panel is a standard option, or a custom option (`custom.<id>`).
+        for (const path of leafPaths(fieldConfig?.defaults)) {
+          if (!fieldIds.some((fieldId) => isAtOrInside(path, fieldId))) {
+            problems.push(`${at}: ${path} is not a registered field option`);
+          }
+        }
+        if (fieldConfig?.overrides.length) {
+          problems.push(`${at}: a preset of chart-options.json cannot have a field override`);
+        }
+        const values = presetValues(options, lists.options);
+        const fieldValues = presetValues(fieldConfig?.defaults, lists.fieldConfig);
+        return {
+          name: id,
+          description: description.replace(/\s+/g, ' ').trim(),
+          ...(values && { options: values }),
+          ...(fieldValues && { fieldConfig: fieldValues }),
+        };
+      })
+  );
 }
 
 /** The `charts` of `chart-options.json`. It throws when a registered option has no schema. */
