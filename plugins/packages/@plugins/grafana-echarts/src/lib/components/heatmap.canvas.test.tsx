@@ -86,6 +86,13 @@ describe('heatmap core parity canvas', () => {
     });
   });
 
+  // The bounds are dropped only where the rows sit at row numbers. On the Auto scale every row is drawn with Y min 15
+  // and Y max 100, as core does; on the Linear scale the rows sit at their bounds and the bounds apply.
+  it('le rows on the Auto scale ignore Y min and Y max', async () => {
+    const { cells, context } = await renderCells([leRowsFrame], { yAxis: { min: '15', max: '100' } });
+    expect(cells).toMatchCanvasSnapshot(context, { width, height });
+  });
+
   it('cell gap with hidden empty cells', async () => {
     const { cells, context } = await renderCells([leRowsFrame], { cellGap: 3, filterValues: { le: 1e-9 } });
     expect(cells).toMatchCanvasSnapshot(context, { width, height });
