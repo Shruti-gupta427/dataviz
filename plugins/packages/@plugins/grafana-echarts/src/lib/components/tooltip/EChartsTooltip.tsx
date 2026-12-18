@@ -27,6 +27,7 @@ import {
   type TooltipRow,
   type TooltipSource,
 } from 'lib/echarts/tooltip/types';
+import { isEmptyTooltipModel } from 'lib/echarts/tooltip/model';
 import React, { useContext, useLayoutEffect, useRef } from 'react';
 import { TooltipActionContext } from './tooltipActionContext';
 import { AnnotationTooltipContent } from './AnnotationTooltipContent';
@@ -353,8 +354,7 @@ export const EChartsTooltip: React.FC<Props> = ({
     return null;
   }
 
-  const hasHeader = model.header != null && (model.header.label !== '' || model.header.value !== '');
-  if (!hasHeader && model.rows.length === 0) {
+  if (isEmptyTooltipModel(model)) {
     return null;
   }
 
@@ -363,7 +363,10 @@ export const EChartsTooltip: React.FC<Props> = ({
   // when rows map 1:1 to series — a multi-value item (candlestick/boxplot)
   // expands into several rows sharing one series index, so bolding "the" active
   // row would bold all of them. Fall back to no active row in that case.
-  const activeSeriesIndex = mode === TooltipDisplayMode.Multi ? state.activeSeriesIndex : null;
+  // A synced tooltip has the All rows, so it is a Multi tooltip, as core (`viaSync ? TooltipDisplayMode.Multi : mode`).
+  // https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/timeseries/TimeSeriesPanel.tsx
+  const displayMode = state.synced ? TooltipDisplayMode.Multi : mode;
+  const activeSeriesIndex = displayMode === TooltipDisplayMode.Multi ? state.activeSeriesIndex : null;
   // A model can give other rows for the pinned tooltip (see `TooltipModel.pinnedRows`).
   const rows = (pinned && model.pinnedRows) || model.rows;
   const activeRowCount = rows.filter((row) => row.seriesIndex === activeSeriesIndex).length;
@@ -483,7 +486,9 @@ export const EChartsTooltip: React.FC<Props> = ({
               items={items}
               isPinned={pinned}
               // Core `ExemplarTooltip` scrolls with a max height in each tooltip mode.
-              scrollable={model.exemplar != null ? maxHeight != null : isTooltipScrollable({ mode, maxHeight })}
+              scrollable={
+                model.exemplar != null ? maxHeight != null : isTooltipScrollable({ mode: displayMode, maxHeight })
+              }
               maxHeight={maxHeight}
             />
           )}

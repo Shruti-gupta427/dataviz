@@ -40,6 +40,7 @@ import { addCartesianInsertNullsFieldConfig } from 'lib/grafana/editor/cartesian
 import { addCartesianSpanNullsFieldConfig } from 'lib/grafana/editor/cartesian/span-nulls';
 import { addCartesianValueLabelOptions } from 'lib/grafana/editor/cartesian/value-labels';
 import { addCartesianXTickLabelOptions } from 'lib/grafana/editor/cartesian/x-tick-labels';
+import { addCartesianBoxplotOptions } from 'lib/grafana/editor/cartesian/boxplot';
 import { addCartesianXTickRotateOptions } from 'lib/grafana/editor/cartesian/x-tick-rotate';
 import { describeCommonOptions } from 'lib/grafana/editor/common/describe-common-options';
 import { addEditorModeOption } from 'lib/grafana/editor/common/editor-mode';
@@ -168,7 +169,7 @@ export const plugin = new PanelPlugin<PanelOptions, EChartsGraphFieldConfig>(mak
       addCartesianBarAlignmentFieldConfig(builder);
 
       // Threshold display (writes the custom `thresholdsStyle.mode` field
-      // config; read back in `cartesianThresholdMarks`). The standard Thresholds
+      // config; read back in `attachThresholdMarks`). The standard Thresholds
       // section already edits the step values; this chooses how they render as
       // ECharts markLine/markArea overlays. Grouped with the standard Thresholds
       // category so it sits beside the steps editor. The option list is Grafana's
@@ -244,6 +245,7 @@ export const plugin = new PanelPlugin<PanelOptions, EChartsGraphFieldConfig>(mak
 
     // Core Histogram options: the bucket options of the `histogram` series type.
     addCartesianHistogramOptions(builder);
+    addCartesianBoxplotOptions(builder); // mean marker (boxplot)
 
     // Value labels — Default-tier "Show values" (Bar-chart parity) + Advanced
     // placement. Rendered by `getCartesianValueLabel`.

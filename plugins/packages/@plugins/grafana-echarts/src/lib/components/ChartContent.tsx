@@ -102,6 +102,7 @@ export const ChartContent: React.FC<ChartContentProps> = ({
                 onOptionsChange={onOptionsChange}
                 width={vizWidth}
                 height={chartHeight}
+                panelWidth={width}
                 instanceRef={chartInstanceRef}
                 relationsViewRef={relationsViewRef}
               />

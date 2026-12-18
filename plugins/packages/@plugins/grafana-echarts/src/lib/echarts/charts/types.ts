@@ -53,6 +53,7 @@ import {
   type SeriesType,
 } from 'editor/types';
 import {
+  type SyncedTooltip,
   type TooltipFieldResolver,
   type TooltipSink,
   type TooltipValueFormatterResolver,
@@ -117,7 +118,7 @@ export interface ChartContext<T = SeriesType, C = EChartsFieldConfig, V = EChart
   tooltipSink?: TooltipSink;
 }
 
-export type HierarchyChartContext = ChartContext<'sunburst' | 'treemap'>;
+export type HierarchyChartContext = ChartContext<'sunburst' | 'treemap' | 'flamegraph'>;
 /** Relations family context, narrowed to the render types the family hosts. */
 export type RelationsChartContext = ChartContext<'graph' | 'sankey' | 'chord'>;
 
@@ -157,6 +158,13 @@ export interface BaseOptionParts {
   plotWidth?: number;
   /** Height in pixels that Grafana allocated to the ECharts plot. */
   plotHeight?: number;
+  /**
+   * The first pixel of the chart that the plot shows. A chart that is higher than three panels draws only a window
+   * of three panels around the rows in view (see `ChartModule.getViewport`). 0 for each other chart.
+   */
+  plotTop?: number;
+  /** The frame that the user zoomed into, in a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
+  viewRoot?: string;
 }
 
 /**
@@ -228,6 +236,7 @@ export type EChartFunnelSeriesOption = ComposeOption<FunnelSeriesOption>;
 // Hierarchy families render a value-weighted tree; no cartesian axis component.
 export type EChartTreemapSeriesOption = ComposeOption<TreemapSeriesOption>;
 export type EChartSunburstSeriesOption = ComposeOption<SunburstSeriesOption>;
+export type EChartFlameGraphOption = ComposeOption<CustomSeriesOption>;
 // Relations (graph) renders nodes plus links. The `graph` series ships its own
 // `View` coordinate system, so no coordinate component is composed in.
 export type EChartGraphSeriesOption = ComposeOption<GraphSeriesOption>;
@@ -273,9 +282,10 @@ export type EChartBoxPlotSeriesOption = ComposeOption<BoxplotSeriesOption>;
 export type EChartEffectScatterSeriesOption = ComposeOption<EffectScatterSeriesOption>;
 
 // The line series is the annotation overlay (lib/echarts/options/annotations.ts), and the custom
-// series is the annotation markers (lib/echarts/options/annotationMarkers.ts).
+// series is the annotation markers (lib/echarts/options/annotationMarkers.ts). The scatter series is the
+// outliers and the means of a calculated boxplot (lib/echarts/converters/multiValueCartesian.ts).
 export type EChartMultiValueCartesianSeriesOption = ComposeOption<
-  CandlestickSeriesOption | BoxplotSeriesOption | LineSeriesOption | CustomSeriesOption
+  CandlestickSeriesOption | BoxplotSeriesOption | LineSeriesOption | CustomSeriesOption | ScatterSeriesOption
 >;
 export type EChartCartesianSeriesOption = ComposeOption<
   // The custom series is the annotation markers (lib/echarts/options/annotationMarkers.ts).
@@ -302,6 +312,7 @@ export type EChartBuildOption =
   | EChartGaugeSeriesOption
   | EChartTreemapSeriesOption
   | EChartSunburstSeriesOption
+  | EChartFlameGraphOption
   | EChartGraphSeriesOption
   | EChartSankeySeriesOption
   | EChartChordSeriesOption
@@ -398,6 +409,14 @@ export interface ChartCell extends RepeaterCell {
   getLinks: DataLinkSupplier;
 }
 
+/** A chart that can be higher than its panel (see `ChartModule.getViewport`). */
+export interface ChartViewport {
+  /** The height of the chart in px. When the panel is lower, the chart scrolls. */
+  minHeight: number;
+  /** True after a zoom. `EChart` then shows the Reset zoom button. */
+  isZoomed: boolean;
+}
+
 export interface ChartModule {
   /** Per-chart default legend options; merged under the user's `options.legend`. */
   legend: VizLegendOptions;
@@ -430,8 +449,14 @@ export interface ChartModule {
    */
   getCells?(ctx: ChartContext, plot: SettledResizeDimensions): ChartCell[];
 
-  /** True when `buildOption` calculates its layout in pixels from the plot size. A panel resize then builds the option again. */
-  rebuildOnResize?: boolean;
+  /**
+   * True when `buildOption` calculates its layout in pixels from the plot size. A panel resize then builds the option again.
+   * A function decides for each render, like `singleTooltipOnly`.
+   */
+  rebuildOnResize?: boolean | ((ctx: ChartContext) => boolean);
+
+  /** A chart that can be higher than its panel, or nothing for a chart as high as its panel. Only the flame graph sets it. */
+  getViewport?(ctx: ChartContext, viewRoot?: string): ChartViewport | undefined;
 
   /** Return the resize behavior for the current chart context. */
   getResizeStrategy?(ctx: ChartContext): ChartResizeStrategy;
@@ -546,6 +571,13 @@ export interface ChartModule {
    * https://echarts.apache.org/en/option.html#tooltip
    */
   getTooltipOption?(ctx: ChartContext): TooltipOption | undefined;
+
+  /**
+   * The tooltip at the time of another panel, for the shared crosshair and shared tooltip of the dashboard (see
+   * `useCursorSync`). It has the All rows, also when the panel tooltip is Single, as core. With `undefined`, the
+   * panel does not take part: it publishes no time and draws no line.
+   */
+  getSyncedTooltip?(ctx: ChartContext): SyncedTooltip | undefined;
 
   /**
    * The family has no meaningful "All" tooltip, so a persisted

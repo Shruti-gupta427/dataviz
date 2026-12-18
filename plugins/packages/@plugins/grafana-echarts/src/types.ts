@@ -157,6 +157,8 @@ export interface CoreTimelineOptions {
   alignValue?: TimelineValueAlignment;
   /** Status history: cell width as a part of the time between samples, 0 to 1. */
   colWidth?: number;
+  /** Lanes for each page, 1 or more. Unset shows all the lanes with no page buttons. */
+  perPage?: number;
 }
 
 /**
@@ -239,6 +241,7 @@ export interface PanelOptions
   mergeValues?: CoreTimelineOptions['mergeValues'];
   alignValue?: CoreTimelineOptions['alignValue'];
   colWidth?: CoreTimelineOptions['colWidth'];
+  perPage?: CoreTimelineOptions['perPage'];
 
   /**
    * Legacy bar stacking switch. `true` reads as `stacking: 'normal'` when
@@ -263,6 +266,9 @@ export interface PanelOptions
 
   /** Cartesian bar fill opacity, 0 to 100 (core Bar chart `fillOpacity`, default 80). */
   barFillOpacity?: number;
+
+  /** Name of the field that gives the categories of the x-axis (core Bar chart `xField`). See `applyXField`. */
+  xField?: string;
 
   /** Name of the field whose display color colors each bar (core Bar chart `colorByField`). */
   colorByField?: string;
@@ -564,6 +570,12 @@ export interface PanelOptions
   barWidth?: number;
 
   /**
+   * Share of a category that a group of two or more bars fills, 0 to 1 (default 0.7, as core Bar chart
+   * `groupWidth`). See `getBarGaps`.
+   */
+  groupWidth?: number;
+
+  /**
    * Cartesian bar value axes include zero (default `true`, as core Bar chart). `false` fits the axis to the
    * data, as core Time series (`uPlot.rangeNum`). The Time series import sets `false`. See `getBarFieldSets`.
    */
@@ -602,6 +614,12 @@ export interface PanelOptions
    * `getXTickRotate`.
    */
   xTickRotate?: number;
+
+  /**
+   * Boxplot: draw the mean of each calculated box as a marker (a scatter series). Off/unset draws none. A
+   * five-number frame has no raw values, so it has no mean. See `buildBoxplots`.
+   */
+  boxplotShowMean?: boolean;
 
   /**
    * Radar (multivariate) fill area (Default tier; ECharts `series.areaStyle`):

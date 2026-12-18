@@ -19,7 +19,9 @@ import { applyTreemapBreadcrumb, restoreTreemapRoot } from 'lib/echarts/treemapD
 import { DISABLE_TIME_BRUSH_ACTION, ENABLE_TIME_BRUSH_ACTION } from 'lib/echarts/timeBrush';
 import { getTooltipTrigger } from 'lib/echarts/tooltip/option';
 import { type TooltipSink } from 'lib/echarts/tooltip/types';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type ComposeOption } from 'echarts';
+import type { YAXisOption } from 'echarts/types/src/coord/cartesian/AxisModel';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { type EChartsTooltipController } from '../tooltip/types';
 
 interface Options {
@@ -30,8 +32,12 @@ interface Options {
   plotWidth: number;
   /** Height in pixels that Grafana allocated to the ECharts plot. */
   plotHeight: number;
+  /** The first pixel of the chart that the plot shows (`BaseOptionParts.plotTop`). A new value builds the option again. */
+  plotTop?: number;
   /** True for a family with a layout in pixels of the plot (`ChartModule.rebuildOnResize`). */
   rebuildOnResize?: boolean;
+  /** The frame that the user zoomed into, for a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
+  viewRoot?: string;
   /** Receives hovered tooltip content; threaded into the option's formatters. */
   tooltipSink: TooltipSink;
   /** Told the resolved `trigger` after each rebuild, which drives hide behavior. */
@@ -42,6 +48,8 @@ interface Options {
   treemapRoot?: string;
   /** The live state of the chart instance that this instance replaced. */
   replacedStateRef?: RefObject<ReplacedChartState | undefined>;
+  /** Gets the y axes of each option that the chart draws, as a new list (`useValueAxisPan`). */
+  yAxesRef?: RefObject<YAXisOption[]>;
 }
 
 /**
@@ -108,17 +116,29 @@ export function useChartOption(
     isGrafanaLegend,
     plotWidth,
     plotHeight,
+    plotTop = 0,
     rebuildOnResize = false,
+    viewRoot,
     tooltipSink,
     reportTooltipTrigger,
     relationsViewRef,
     treemapRoot,
     replacedStateRef,
+    yAxesRef,
   }: Options
 ): void {
   // A new size runs the build effect only for a family with a layout in pixels.
   const sizeKey = rebuildOnResize ? `${plotWidth}x${plotHeight}` : undefined;
-  const optionsRef = useRef({ isGrafanaLegend, plotWidth, plotHeight, tooltipSink, reportTooltipTrigger });
+  const [fontLoadVersion, setFontLoadVersion] = useState(0);
+  const optionsRef = useRef({
+    isGrafanaLegend,
+    plotWidth,
+    plotHeight,
+    plotTop,
+    viewRoot,
+    tooltipSink,
+    reportTooltipTrigger,
+  });
   const brushChart = useRef<EChartsType | null>(null);
   const cursorAction = brushEnabled ? ENABLE_TIME_BRUSH_ACTION : DISABLE_TIME_BRUSH_ACTION;
   const brushAction = useRef(cursorAction);
@@ -135,8 +155,28 @@ export function useChartOption(
   const geoViewRef = useRef<{ key: string; view: GeoViewState } | undefined>(undefined);
   const geoViewKey = getGeoViewKey(chartContext);
   useEffect(() => {
-    optionsRef.current = { isGrafanaLegend, plotWidth, plotHeight, tooltipSink, reportTooltipTrigger };
-  }, [isGrafanaLegend, plotHeight, plotWidth, reportTooltipTrigger, tooltipSink]);
+    optionsRef.current = {
+      isGrafanaLegend,
+      plotWidth,
+      plotHeight,
+      plotTop,
+      viewRoot,
+      tooltipSink,
+      reportTooltipTrigger,
+    };
+  }, [isGrafanaLegend, plotHeight, plotTop, plotWidth, reportTooltipTrigger, tooltipSink, viewRoot]);
+
+  // A size measured before its font loads uses the fallback font. Draw the panel again when the document
+  // loads a font, so the fitted text uses the loaded font.
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!fonts?.addEventListener) {
+      return;
+    }
+    const onFontsLoaded = () => setFontLoadVersion((version) => version + 1);
+    fonts.addEventListener('loadingdone', onFontsLoaded);
+    return () => fonts.removeEventListener('loadingdone', onFontsLoaded);
+  }, []);
 
   useEffect(() => {
     if (relationsViewRef.current?.variant !== variant) {
@@ -199,6 +239,10 @@ export function useChartOption(
     }
     const option = buildPanelChartOption(chartContext, current);
     brushChart.current = option && 'brush' in option ? chart : null;
+    if (yAxesRef) {
+      const { yAxis }: ComposeOption<YAXisOption> = option ?? {};
+      yAxesRef.current = Array.isArray(yAxis) ? [...yAxis] : [];
+    }
 
     // Nothing to draw from this data: clear the canvas and leave the panel empty
     // rather than throwing, which would replace the panel with an error boundary.
@@ -269,14 +313,18 @@ export function useChartOption(
   }, [
     chart,
     chartContext,
+    fontLoadVersion,
     geoViewKey,
     isGrafanaLegend,
+    plotTop,
     relationsViewRef,
+    yAxesRef,
     tooltipSink,
     reportTooltipTrigger,
     replacedStateRef,
     sizeKey,
     treemapRoot,
     variant,
+    viewRoot,
   ]);
 }

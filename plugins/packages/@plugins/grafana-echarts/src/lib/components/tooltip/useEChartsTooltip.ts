@@ -4,6 +4,8 @@ import { type EChartsType } from 'lib/echarts/echarts';
 
 import { isAnnotationGesture } from 'lib/echarts/annotationGestures';
 import { ANNOTATION_MARKER_SERIES_ID } from 'lib/echarts/options/annotationMarkers';
+import { flameGraphFrameId } from 'lib/echarts/options/flameGraph';
+import { isEmptyTooltipModel } from 'lib/echarts/tooltip/model';
 import { findHoveredPoint } from 'lib/echarts/tooltip/proximity';
 import { treemapDrillDownNodeId } from 'lib/echarts/treemapDrillDown';
 import { type EChartsTooltipTrigger, type TooltipModel, type TooltipSink } from 'lib/echarts/tooltip/types';
@@ -36,6 +38,9 @@ const isEdgeTarget = (target: TooltipTarget | null): boolean => target?.dataType
 
 /** Whether a chart event comes from the annotation markers (lib/echarts/options/annotationMarkers.ts). */
 const isAnnotationMarker = (params?: ECElementEvent): boolean => params?.seriesId === ANNOTATION_MARKER_SERIES_ID;
+
+const isDrillDown = (params: ECElementEvent): boolean =>
+  treemapDrillDownNodeId(params) !== undefined || flameGraphFrameId(params) !== undefined;
 
 /**
  * The box of the hovered marker element in window coordinates: its zrender bounding rect in the
@@ -266,7 +271,7 @@ function usePinnedDismiss(pinned: boolean, dismiss: () => void, containerRef: Re
 export function useEChartsTooltip(
   chart: EChartsType | null,
   containerRef: RefObject<HTMLElement | null>,
-  { series, hoverProximity }: EChartsTooltipOptions = {}
+  { series, hoverProximity, noPinAt }: EChartsTooltipOptions = {}
 ): EChartsTooltipController {
   const { state, latestRef, update } = useRafState<EChartsTooltipState>(HIDDEN);
 
@@ -276,10 +281,10 @@ export function useEChartsTooltip(
   // Proximity inputs are read through a ref so a new `series` array identity (a
   // fresh one is built on every data change) doesn't re-bind the ZRender
   // listeners below.
-  const proximityRef = useRef({ series, hoverProximity });
+  const proximityRef = useRef({ series, hoverProximity, noPinAt });
   useEffect(() => {
-    proximityRef.current = { series, hoverProximity };
-  }, [series, hoverProximity]);
+    proximityRef.current = { series, hoverProximity, noPinAt };
+  }, [series, hoverProximity, noPinAt]);
 
   // The point last replayed into ECharts, so an unchanged hover doesn't
   // re-dispatch. `showTip` re-runs the formatter every time it is called, which
@@ -305,7 +310,7 @@ export function useEChartsTooltip(
   // The box of the hovered annotation marker, also while pinned, so a click can re-pin onto it.
   const liveAnchorRef = useRef<TooltipAnchor | null>(null);
   const liveHitRef = useRef<TooltipTarget | null>(null);
-  // Whether the hovered mark is a treemap parent, whose click drills down instead of pinning.
+  // Whether a click on the hovered mark drills down instead of pinning.
   const drillDownHoverRef = useRef(false);
   // The pin function of the bound listeners, for `pinAt`.
   const pinWithRef = useRef<((item: EChartsTooltipState['pinnedItem']) => void) | null>(null);
@@ -379,10 +384,27 @@ export function useEChartsTooltip(
         return;
       }
       cancelHide();
-      update({ model, visible: true });
+      update({ model, visible: true, synced: false });
     },
     [cancelHide, latestRef, update]
   );
+
+  const showSynced = useCallback<EChartsTooltipController['showSynced']>(
+    (model, position) => {
+      if (latestRef.current.pinned) {
+        return;
+      }
+      cancelHide();
+      update({ model, position, anchor: null, visible: true, synced: true, activeSeriesIndex: null });
+    },
+    [cancelHide, latestRef, update]
+  );
+
+  const hideSynced = useCallback(() => {
+    if (latestRef.current.synced) {
+      update({ visible: false, synced: false });
+    }
+  }, [latestRef, update]);
 
   /**
    * Records whether the panel's tooltip is item- or axis-triggered, which the
@@ -698,8 +720,8 @@ export function useEChartsTooltip(
         dataIndex: params.dataIndex,
         dataType: params.dataType,
       };
-      // A click on a treemap parent drills down (`useTreemapDrillDown`) and does not pin.
-      drillDownHoverRef.current = treemapDrillDownNodeId(params) !== undefined;
+      // A click that drills down (`useTreemapDrillDown`, `useFlameGraphZoom`) does not pin.
+      drillDownHoverRef.current = isDrillDown(params);
       scheduleSettle();
       if (isAnnotationMarker(params)) {
         liveAnchorRef.current = markerAnchor(params, containerRef.current);
@@ -784,8 +806,10 @@ export function useEChartsTooltip(
 
       // Nothing resolved to show (e.g. a click on empty grid after the previous
       // pin was dismissed): stay unpinned rather than freezing a stale tooltip.
+      // An empty model (a mark with `hideFrom.tooltip`) also stays unpinned: the pin
+      // draws nothing, and it stops each hover tooltip until a click in another place.
       const cur = latestRef.current;
-      if (!cur.visible || cur.model == null) {
+      if (!cur.visible || cur.model == null || isEmptyTooltipModel(cur.model)) {
         return;
       }
       update({ pinned: true, pinnedItem: target });
@@ -802,7 +826,7 @@ export function useEChartsTooltip(
      */
     const onChartClick = (params: ECElementEvent) => {
       // A ctrl/cmd click adds an annotation (`useAnnotationGestures`) and does not pin, as core.
-      if (isAnnotationGesture(params.event?.event) || treemapDrillDownNodeId(params) !== undefined) {
+      if (isAnnotationGesture(params.event?.event) || isDrillDown(params)) {
         return;
       }
       const cur = latestRef.current;
@@ -822,8 +846,20 @@ export function useEChartsTooltip(
       pinWith({ seriesIndex: params.seriesIndex, dataIndex: params.dataIndex, dataType: params.dataType });
     };
 
-    const onZrClick = (event?: { event?: Pick<MouseEvent, 'ctrlKey' | 'metaKey'> }) => {
+    const onZrClick = (event?: {
+      offsetX?: number;
+      offsetY?: number;
+      event?: Pick<MouseEvent, 'ctrlKey' | 'metaKey'>;
+    }) => {
       if (isAnnotationGesture(event?.event) || drillDownHoverRef.current) {
+        return;
+      }
+      // A click on the y-axis labels is for the pan of that axis. It pins no tooltip.
+      if (
+        event?.offsetX != null &&
+        event.offsetY != null &&
+        proximityRef.current.noPinAt?.(event.offsetX, event.offsetY)
+      ) {
         return;
       }
       // Both clicks fire for a click on an element and the order is not
@@ -881,5 +917,5 @@ export function useEChartsTooltip(
     [containerRef]
   );
 
-  return { state, sink, reportTrigger, dismiss, pinAt };
+  return { state, sink, reportTrigger, dismiss, pinAt, showSynced, hideSynced };
 }
