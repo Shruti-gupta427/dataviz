@@ -10,6 +10,7 @@ const CORE = 'core: Time series (All)';
 const CORE_HEATMAP = 'core: Heatmap (Single)';
 const ECHARTS = 'echarts: line (Single)';
 const HISTOGRAM = 'core: Histogram (no time axis)';
+const CORE_NO_TOOLTIP = 'core: Time series (tooltip off)';
 // Longer than the throttle of core (100 ms), which publishes the last hover of a panel after its clear.
 const AFTER_THROTTLE_MS = 300;
 
@@ -135,6 +136,60 @@ test('the horizontal line of an ECharts panel is at the height of the pointer on
     await expect(syncLineY(heatmap)).toBeVisible();
     await expect.poll(() => lineHeightOffBy(heatmap, relY)).toBeLessThanOrEqual(1.5);
   });
+});
+
+const click = async (page: Page) => {
+  await page.mouse.down();
+  await page.mouse.up();
+};
+
+test('a click on a core panel with the tooltip off does not stop the horizontal line', async ({
+  gotoDashboardPage,
+  readProvisionedDashboard,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  const dashboardPage = await gotoDashboardPage(await readProvisionedDashboard({ fileName: 'cursor-sync.json' }));
+  const { echarts } = await panelsOf(dashboardPage);
+  const plot = dashboardPage.getPanelByTitle(CORE_NO_TOOLTIP).locator.locator('.u-over');
+  await expect(plot).toBeVisible();
+
+  await moveStraightDown(page, (await plot.boundingBox())!, [0.3, 0.75], async (relY) => {
+    await expect(syncLineY(echarts)).toBeVisible();
+    await expect.poll(() => lineHeightOffBy(echarts, relY)).toBeLessThanOrEqual(1.5);
+    await click(page);
+  });
+});
+
+// `TooltipPlugin2` locks the cursor of core while its tooltip is pinned. `lib/grafana/cursorSync` finds that tooltip in
+// the portal container, so this test fails when a Grafana release changes it.
+test('a click that pins the tooltip of a core panel holds the horizontal line until the tooltip closes', async ({
+  gotoDashboardPage,
+  readProvisionedDashboard,
+  page,
+}) => {
+  const dashboardPage = await gotoDashboardPage(await readProvisionedDashboard({ fileName: 'cursor-sync.json' }));
+  const { core, echarts } = await panelsOf(dashboardPage);
+  const plot = (await core.locator('.u-over').boundingBox())!;
+  await hover(page, core.locator('.u-over'));
+  const point = (await core.locator('.u-cursor-pt').first().boundingBox())!;
+  const x = point.x + point.width / 2;
+  const y = point.y + point.height / 2;
+  const pinnedRelY = (y - plot.y) / plot.height;
+  await page.mouse.move(x, y);
+  await expect.poll(() => lineHeightOffBy(echarts, pinnedRelY)).toBeLessThanOrEqual(1.5);
+
+  await click(page);
+  const close = page.locator('#grafana-portal-container').getByRole('button', { name: 'Close' });
+  await expect(close).toBeVisible();
+  await page.mouse.move(x, plot.y + plot.height * 0.9, { steps: 10 });
+  expect(await lineHeightOffBy(echarts, pinnedRelY)).toBeLessThanOrEqual(1.5);
+
+  await page.keyboard.press('Escape');
+  await expect(close).toBeHidden();
+  await page.mouse.move(x, plot.y + plot.height * 0.2, { steps: 10 });
+  await expect(syncLineY(echarts)).toBeVisible();
+  await expect.poll(() => lineHeightOffBy(echarts, 0.2)).toBeLessThanOrEqual(1.5);
 });
 
 // The Histogram has a uPlot plot, but publishes no hover and no clear.

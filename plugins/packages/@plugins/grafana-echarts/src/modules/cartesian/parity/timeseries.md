@@ -203,9 +203,9 @@ byValue + bySeries).
   as core. After new data, the lines draw again, and a hovered panel publishes the time under the pointer again, as
   core. A panel that sends no height, for example Logs or Table, puts the horizontal line at half of the plot height,
   as core does for a time from the bus. Core publishes a hover only when the pointer gets to another point, also for
-  a move up or down. Thus, for a core panel, the horizontal line follows the pointer on its plot (`u-over`). A click
-  can pin the core tooltip and lock the cursor of core, so the line stays at the height of the click until core
-  publishes the hover of a move. Differences from core:
+  a move up or down. Thus, for a core panel, the horizontal line follows the pointer on its plot (`u-over`). While a
+  click pins the core tooltip, core locks its cursor, and the line stays at the height of the click. A click that pins
+  no tooltip, for example when the tooltip is off, does not stop the line. Differences from core:
   - Series with different time steps: core shows each series at its own nearest point. The panel shows only the
     series that have a point at the nearest time, as its All tooltip. For example, with one series every 10 minutes
     and one every hour, at 04:30 core shows `dense 21` and `sparse 30`, and the panel shows `dense 21`.

@@ -133,6 +133,18 @@
       "gridPos": { "x": 0, "y": 27, "w": 12, "h": 8 },
       "datasource": { "type": "datasource", "uid": "-- Dashboard --" },
       "targets": [{ "datasource": { "type": "datasource", "uid": "-- Dashboard --" }, "panelId": 1, "refId": "A" }]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "core: Time series (tooltip off)",
+      "gridPos": { "x": 12, "y": 27, "w": 12, "h": 8 },
+      "datasource": { "type": "datasource", "uid": "-- Dashboard --" },
+      "targets": [{ "datasource": { "type": "datasource", "uid": "-- Dashboard --" }, "panelId": 1, "refId": "A" }],
+      "options": {
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom", "calcs": [] },
+        "tooltip": { "mode": "none" }
+      }
     }
   ],
   "schemaVersion": 41,

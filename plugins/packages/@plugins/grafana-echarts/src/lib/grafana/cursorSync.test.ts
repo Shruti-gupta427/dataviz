@@ -53,6 +53,14 @@ const moveOnPlot = (panel: EventBus, time: number, panelRelY?: number) => {
 const pointerAt = (target: Element, relY: number, type = 'mousemove') =>
   target.dispatchEvent(new MouseEvent(type, { clientY: PLOT.top + relY * PLOT.height, bubbles: true }));
 
+// The tooltip of a core panel in the portal container. Core locks its cursor only while `pointer-events` is `all`.
+const showCoreTooltip = (pointerEvents: 'all' | 'none') => {
+  const tooltip = document.createElement('div');
+  tooltip.style.pointerEvents = pointerEvents;
+  document.body.append(tooltip);
+  return tooltip;
+};
+
 describe('connectCursorSync', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => {
@@ -289,19 +297,51 @@ describe('connectCursorSync', () => {
       expect(handlers.hover).toHaveBeenLastCalledWith(at(6, 0.7), DashboardCursorSync.Tooltip);
     });
 
-    it('keeps the height of a click, which can pin the core tooltip, until core publishes a hover in a move', () => {
+    it('keeps the height of a click that pins the core tooltip, until the tooltip closes', () => {
       const plot = hoverUplotPlot();
       const { handlers, other } = setup();
       moveOnPlot(other, 5, 0.3);
       pointerAt(plot, 0.3, 'click');
+      const tooltip = showCoreTooltip('all');
       pointerAt(plot, 0.7);
+      pointerAt(tooltip, 0.7, 'click');
       other.publish(hover(6, ['uplot'], 0.2));
       pointerAt(plot, 0.6);
       expect(heights(handlers)).toEqual([0.3, 0.3]);
 
-      moveOnPlot(other, 7, 0.8);
-      pointerAt(plot, 0.9);
-      expect(heights(handlers)).toEqual([0.3, 0.3, 0.8, 0.9]);
+      tooltip.remove();
+      pointerAt(plot, 0.8);
+      expect(heights(handlers)).toEqual([0.3, 0.3, 0.8]);
+    });
+
+    it.each([
+      ['the tooltip of the core panel is off', () => {}],
+      ['no series is near the pointer, so the core tooltip is not pinned', () => showCoreTooltip('none')],
+    ])('follows a vertical move after a click when %s', (_, showTooltip) => {
+      const plot = hoverUplotPlot();
+      const { handlers, other } = setup(DashboardCursorSync.Crosshair);
+      moveOnPlot(other, 5, 0.3);
+      showTooltip();
+      pointerAt(plot, 0.3, 'click');
+      pointerAt(plot, 0.75);
+
+      expect(handlers.hover.mock.calls).toEqual([
+        [at(5, 0.3), DashboardCursorSync.Crosshair],
+        [at(5, 0.75), DashboardCursorSync.Crosshair],
+      ]);
+    });
+
+    it('keeps the height of a click that pins the core tooltip before core publishes its first hover', () => {
+      const plot = hoverUplotPlot();
+      const { handlers, other } = setup();
+      pointerAt(plot, 0.3);
+      pointerAt(plot, 0.3, 'click');
+      showCoreTooltip('all');
+      pointerAt(plot, 0.7);
+      other.publish(hover(5, ['uplot'], 0.3));
+      pointerAt(plot, 0.8);
+
+      expect(heights(handlers)).toEqual([0.3]);
     });
 
     it('ignores a move on an element in the plot, as core does for an annotation marker', () => {
@@ -340,6 +380,7 @@ describe('connectCursorSync', () => {
       moveOnPlot(other, 5, 0.3);
       pointerAt(plot, 0.3);
       pointerAt(plot, 0.3, 'click');
+      showCoreTooltip('all');
       const histogram = hoverUplotPlot();
       pointerAt(histogram, 0.7);
 
@@ -352,6 +393,7 @@ describe('connectCursorSync', () => {
       const { handlers, other, third } = setup();
       moveOnPlot(other, 5, 0.3);
       pointerAt(plot, 0.3, 'click');
+      showCoreTooltip('all');
       const next = hoverUplotPlot();
       pointerAt(next, 0.6);
       third.publish(hover(6, ['uplot'], 0.4));
@@ -365,6 +407,9 @@ describe('connectCursorSync', () => {
       const { handlers, other } = setup();
       moveOnPlot(other, 5, 0.3);
       pointerAt(plot, 0.3, 'click');
+      const tooltip = showCoreTooltip('all');
+      pointerAt(plot, 0.5);
+      tooltip.remove();
       other.publish(clear(['uplot']));
       other.publish(hover(6, ['uplot'], 0.4));
       pointerAt(plot, 0.7);

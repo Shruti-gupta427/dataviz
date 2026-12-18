@@ -1,5 +1,6 @@
 import { type BusEvent, DataHoverClearEvent, DataHoverEvent, type EventBus } from '@grafana/data';
 import { DashboardCursorSync } from '@grafana/schema';
+import { getPortalContainer } from '@grafana/ui';
 
 // The shared crosshair and the shared tooltip of the dashboard (Graph tooltip). A panel publishes the time under the
 // pointer as a `DataHoverEvent` on the panel event bus, and a `DataHoverClearEvent` when the pointer leaves. Core
@@ -48,6 +49,16 @@ function isUplotPlot(target: EventTarget | null): target is Element {
   return target instanceof Element && target.classList.contains('u-over');
 }
 
+// Core locks the cursor of a clicked plot only when the click pins its tooltip. It pins none when the tooltip is off, or
+// when no series is near the pointer. `TooltipPlugin2` sets `pointer-events: all` and the lock together, on a direct
+// child of the portal container. The rows of all tooltips are deeper, so this does not search them at each move.
+// https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/uPlot/plugins/TooltipPlugin2.tsx
+function isCoreTooltipPinned(): boolean {
+  return [...getPortalContainer().children].some(
+    (child) => child instanceof HTMLElement && child.style.pointerEvents === 'all'
+  );
+}
+
 const HALF_HEIGHT = 0.5;
 
 function toPanelRelY(value: unknown): number {
@@ -62,11 +73,12 @@ export function connectCursorSync(
   // The panel event bus sets `origin` (`ScopedEventBus`). The set also finds the events of the panel on a bus that
   // does not set it.
   const own = new WeakSet<BusEvent>();
-  // The last hover of another panel, until a clear ends it.
-  let source: { origin: BusEvent['origin']; uplot: boolean; point: CursorPoint; pinned: boolean } | null = null;
+  // The last hover of another panel, until a clear ends it. Only a `uplot` hover has a plot.
+  let source: { origin: BusEvent['origin']; plot: Element | undefined; point: CursorPoint } | null = null;
   // The plot of each core panel that had a hover.
   const plots = new Map<BusEvent['origin'], Element>();
   let corePointer: { plot: Element; panelRelY: number } | undefined;
+  let clickedPlot: Element | undefined;
   let frame = 0;
   let pending: CursorPoint | null = null;
   let published = false;
@@ -126,7 +138,7 @@ export function connectCursorSync(
       return;
     }
     const sync = getSync();
-    if (sync === DashboardCursorSync.Off || !isReal(source.uplot, source.origin)) {
+    if (sync === DashboardCursorSync.Off || !isReal(source.plot != null, source.origin)) {
       source = null;
       handlers.clear();
       return;
@@ -134,26 +146,28 @@ export function connectCursorSync(
     handlers.hover(source.point, sync);
   };
 
+  const isLocked = (plot: Element) => plot === clickedPlot && isCoreTooltipPinned();
+
   const followCorePointer = ({ target, clientY }: MouseEvent) => {
-    if (!isUplotPlot(target) || (source?.pinned && target === corePointer?.plot)) {
+    if (!isUplotPlot(target) || isLocked(target)) {
       return;
     }
     const { top, height } = target.getBoundingClientRect();
     corePointer = { plot: target, panelRelY: toPanelRelY((clientY - top) / height) };
-    if (source?.uplot && !source.pinned) {
+    if (source?.plot && !isLocked(source.plot)) {
       source.point = { ...source.point, panelRelY: corePointer.panelRelY };
       replay();
     }
   };
 
-  const pinCorePointer = ({ target }: MouseEvent) => {
-    if (source?.uplot && target === corePointer?.plot) {
-      source.pinned = true;
+  const keepClickedPlot = ({ target }: MouseEvent) => {
+    if (isUplotPlot(target)) {
+      clickedPlot = target;
     }
   };
 
   window.addEventListener('mousemove', followCorePointer, true);
-  window.addEventListener('click', pinCorePointer, true);
+  window.addEventListener('click', keepClickedPlot, true);
 
   const hovers = eventBus.getStream(DataHoverEvent).subscribe((event) => {
     const time = event.payload?.point?.time;
@@ -176,10 +190,10 @@ export function connectCursorSync(
       if (plot) {
         corePointer = { plot, panelRelY };
       }
-      const followed = uplot && corePointer?.plot === plotUnderPointer() ? corePointer : undefined;
+      const hovered = uplot ? plotUnderPointer() : undefined;
+      const followed = corePointer?.plot === hovered ? corePointer : undefined;
       const point = { time, panelRelY: followed?.panelRelY ?? panelRelY };
-      const pinned = !plot && source?.origin === event.origin && source?.pinned === true;
-      source = { origin: event.origin, uplot, point, pinned };
+      source = { origin: event.origin, plot: hovered, point };
       handlers.hover(point, sync);
     }
   });
@@ -190,7 +204,7 @@ export function connectCursorSync(
     if (isOwn(event) || source == null) {
       return;
     }
-    if (event.origin === source.origin || !isReal(source.uplot, source.origin)) {
+    if (event.origin === source.origin || !isReal(source.plot != null, source.origin)) {
       source = null;
       handlers.clear();
     }
@@ -209,7 +223,7 @@ export function connectCursorSync(
     dispose: () => {
       clear();
       window.removeEventListener('mousemove', followCorePointer, true);
-      window.removeEventListener('click', pinCorePointer, true);
+      window.removeEventListener('click', keepClickedPlot, true);
       hovers.unsubscribe();
       clears.unsubscribe();
     },
