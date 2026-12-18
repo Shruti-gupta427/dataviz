@@ -1,7 +1,7 @@
 import { type AbsoluteTimeRange, type FieldConfigSource } from '@grafana/data';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { usePanelContext } from '@grafana/ui';
-import { timeAtPixel } from 'lib/echarts/annotationGestures';
+import { timeAtPixel, timeAtSingleAxisPixel } from 'lib/echarts/annotationGestures';
 import { isMultiValueSeriesType } from 'lib/echarts/charts/narrowing';
 import { type ChartContext, type ChartModule } from 'lib/echarts/charts/types';
 import { type EChartsType, init } from 'lib/echarts/echarts';
@@ -164,10 +164,22 @@ export const EChart: React.FC<Props> = ({
     reportTrigger: reportTooltipTrigger,
     state: tooltipState,
     dismiss: dismissTooltip,
+    getPointerOffset,
     pinAt: pinTooltipAt,
     showSynced,
     hideSynced,
   } = useEChartsTooltip(isPreview ? null : chart, panelDOMRef, { series: proximitySeries, noPinAt: onYAxisLabels });
+  // A theme river hovers a whole layer, so the item params cannot say which point
+  // is under the cursor. Give its formatter the pointer's time instead.
+  const getTooltipPointerTime = useMemo(() => {
+    if (chart == null || chartContext.seriesType !== 'themeRiver') {
+      return undefined;
+    }
+    return () => {
+      const offset = getPointerOffset();
+      return offset == null ? null : timeAtSingleAxisPixel(chart, offset.x, offset.y);
+    };
+  }, [chart, chartContext.seriesType, getPointerOffset]);
 
   const onChartInit = useContext(ChartInitContext);
   const devicePixelRatio = useDevicePixelRatio();
@@ -262,6 +274,7 @@ export const EChart: React.FC<Props> = ({
     rebuildOnResize: rebuildOnResize || viewport !== undefined,
     viewRoot,
     tooltipSink,
+    tooltipPointerTime: getTooltipPointerTime,
     reportTooltipTrigger,
     relationsViewRef,
     treemapRoot,
