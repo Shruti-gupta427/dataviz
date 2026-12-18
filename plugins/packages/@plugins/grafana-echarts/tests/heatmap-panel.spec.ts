@@ -1,5 +1,6 @@
 import { expect, test } from '@grafana/plugin-e2e';
 import { huePixels, topmostExemplarMarker } from './canvasPixels';
+import { tooltipDataLink } from './relationsFixtures';
 
 // The Heatmap panel in a Grafana instance: only the claims that need the host. The built plugin loads, the frames
 // of real data sources draw cells, a real pointer opens the Grafana tooltip, a drag changes the dashboard time
@@ -141,6 +142,6 @@ test.describe('exemplars', () => {
 
     await page.mouse.click(marker!.x, marker!.y);
     await page.mouse.move(0, 0);
-    await expect(tooltip.getByRole('link', { name: /Open trace/ })).toHaveAttribute('href', /traceId=a4b5c6$/);
+    await expect(tooltipDataLink(tooltip, 'Open trace')).toHaveAttribute('href', /traceId=a4b5c6$/);
   });
 });
