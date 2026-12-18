@@ -49,6 +49,7 @@ export function buildTimelineTooltipModel(
   };
 }
 
+/** The number of segments that start at or before `time`. A binary search, because each move searches each lane. */
 function countStartedSegments(segments: TimelineSegment[], time: number): number {
   let low = 0;
   let high = segments.length;
@@ -80,6 +81,7 @@ export function findTimelineSegment(lane: TimelineLane, time: number, cellWidth?
   return nearest && Math.abs(time - nearest.start) <= cellWidth / 2 ? nearest : undefined;
 }
 
+/** One row for each lane with a segment. */
 function buildLaneRows(
   model: TimelineModel,
   findSegment: (lane: TimelineLane) => TimelineSegment | undefined
@@ -117,11 +119,16 @@ export function buildTimelineMultiTooltipModel(
   };
 }
 
+/**
+ * The state of a lane at `time`. The end of a state is not part of the state, so no lane has one at the right edge of
+ * the plot (`rangeEnd`). The last state stays there.
+ */
 function findStateInRange({ segments }: TimelineLane, time: number, rangeEnd: number): TimelineSegment | undefined {
   const started: TimelineSegment | undefined = segments[countStartedSegments(segments, time) - 1];
   return started && (time < started.end || started.end >= rangeEnd) ? started : undefined;
 }
 
+/** The sample time nearest to `time` in all the lanes, at most half a `sampleInterval` away. */
 function findNearestSampleTime({ lanes, sampleInterval }: TimelineModel, time: number): number | undefined {
   let nearest: number | undefined;
   for (const lane of lanes) {
@@ -133,8 +140,14 @@ function findNearestSampleTime({ lanes, sampleInterval }: TimelineModel, time: n
   return nearest;
 }
 
+/** A cell width of 0 finds only a sample at exactly that time, so all the rows are of the sample in the header. */
 const SAMPLE_TIME_ONLY = 0;
 
+/**
+ * The tooltip at the time of another panel. The rows come from the lanes and not from the tooltip of ECharts, because
+ * its `axis` trigger gives the start of the nearest bar and not `time`, so a long bar would show the wrong state.
+ * https://echarts.apache.org/en/option.html#tooltip.trigger
+ */
 export function buildTimelineSyncedTooltipModel(
   model: TimelineModel,
   time: number,

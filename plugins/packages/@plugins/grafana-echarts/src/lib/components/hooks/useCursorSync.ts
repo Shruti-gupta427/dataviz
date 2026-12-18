@@ -148,6 +148,8 @@ export function useCursorSync(
     };
 
     const onMove = (event: { offsetX: number; offsetY: number; zrByTouch?: boolean }) => {
+      // A touch that scrolls the dashboard also comes here as a move, and no `globalout` removes its time.
+      // https://github.com/ecomfe/zrender/blob/master/src/dom/HandlerProxy.ts
       if (event.zrByTouch) {
         return;
       }

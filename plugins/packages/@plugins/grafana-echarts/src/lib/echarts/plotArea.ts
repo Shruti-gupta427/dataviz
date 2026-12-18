@@ -37,6 +37,11 @@ export function getPlotRect(chart: EChartsType, singleAxis = false): Rect | unde
   return component?.coordinateSystem?.getRect();
 }
 
+/**
+ * The rectangle of each single axis, from the first row to the last row. `queryComponents` is in the model of ECharts,
+ * which has no public API.
+ * https://github.com/apache/echarts/blob/master/src/model/Global.ts
+ */
 export function getSingleAxisRects(chart: EChartsType): Rect[] {
   if (chart.isDisposed()) {
     return [];
@@ -46,6 +51,7 @@ export function getSingleAxisRects(chart: EChartsType): Rect[] {
     .flatMap((axis) => axis.coordinateSystem?.getRect() ?? []);
 }
 
+/** Rounds the edges and not the size, so the right edge and the bottom edge are at most half a pixel off. */
 export function toWholePixels(rect: Rect): Rect {
   const x = Math.round(rect.x);
   const y = Math.round(rect.y);
