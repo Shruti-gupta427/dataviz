@@ -574,8 +574,8 @@ export interface ChartModule {
 
   /**
    * The tooltip at the time of another panel, for the shared crosshair and shared tooltip of the dashboard (see
-   * `useCursorSync`). It has the All rows, also when the panel tooltip is Single, as core. With `undefined`, the
-   * panel does not take part: it publishes no time and draws no line.
+   * `useCursorSync`). It has the All rows, also when the panel tooltip is Single, as core. With `undefined`, a panel
+   * with a time axis shows only the crosshair.
    */
   getSyncedTooltip?(ctx: ChartContext): SyncedTooltip | undefined;
 
