@@ -97,6 +97,18 @@ export interface BinnedHeatmapData {
    * start: the time of a heatmap-rows row, which core also shows. From the first contributing frame.
    */
   xHeaderAtEnd?: boolean;
+  /** The labels of the ordinal rows. Unset when the Y axis is numeric. From the first contributing frame. */
+  rowLabels?: HeatmapRowLabels;
+}
+
+/**
+ * The labels that give the row of an exemplar on ordinal rows, as `yMatchWithLabel` and `yOrdinalLabel` of core
+ * `rowsToCellsHeatmap`. `name` is the first label of the first row (`le` for a Prometheus histogram). `values[r]` is
+ * that label on row r, which goes from r to r + 1 on the Y axis.
+ */
+export interface HeatmapRowLabels {
+  name?: string;
+  values: string[];
 }
 
 /** Y axis scale of the cell layer. `log` carries its base. */
@@ -133,10 +145,11 @@ export interface BinnedHeatmapOptions {
 
 /** Cells plus the bucket metadata derived from a single heatmap frame. */
 interface FrameHeatmap {
-  /** See `BinnedHeatmapData.valueName`, `BinnedHeatmapData.xInterval` and `BinnedHeatmapData.xHeaderAtEnd`. */
+  /** See `BinnedHeatmapData.valueName`, `xInterval`, `xHeaderAtEnd` and `rowLabels`. */
   valueName?: string;
   xInterval?: number | null;
   xHeaderAtEnd?: boolean;
+  rowLabels?: HeatmapRowLabels;
   cells: BinnedHeatmapCell[];
   buckets: BinnedHeatmapBucket[];
   /** Numeric Y scale of a heatmap-cells frame or of log rows. Unset for source buckets. */
@@ -309,12 +322,19 @@ function rowsToCells(
 
   // Numeric `le` rows on a log scale get a log axis; other rows keep one label per bound.
   const yScale: BinnedHeatmapYScale | undefined = logBase ? { type: 'log', log: logBase } : undefined;
+  const labelName = Object.keys(rows[0].field.labels ?? {})[0];
   return {
     cells,
     buckets,
     labelsAtBounds: allLe,
     valueField: rows[0]?.field,
     yScale,
+    ...(ordinal && {
+      rowLabels: {
+        name: labelName,
+        values: labelName ? rows.map(({ field }) => field.labels?.[labelName] ?? '') : [],
+      },
+    }),
     // The default names are the names of core (`rowsToCellsHeatmap`).
     valueName: valueName || (rowsScale.type === 'auto' ? 'Value' : 'count'),
     xInterval: xField.config.interval,
@@ -612,6 +632,7 @@ export function frameToBinnedHeatmap(
   let valueName: string | undefined;
   let xInterval: number | null | undefined;
   let xHeaderAtEnd: boolean | undefined;
+  let rowLabels: HeatmapRowLabels | undefined;
   const keep = cellFilterPredicate(filter);
   const sparseLog = sparseLogScale(frames, rowsScale);
   const denseFits = denseLogFits(frames);
@@ -684,9 +705,9 @@ export function frameToBinnedHeatmap(
     for (const cell of frameHeatmap.cells) {
       cells.push(cell);
     }
-    // The first contributing frame sets the value field, the value name and the interval.
+    // The first contributing frame sets the value field, the value name, the interval and the row labels.
     if (!valueField) {
-      ({ valueName, xInterval, xHeaderAtEnd } = frameHeatmap);
+      ({ valueName, xInterval, xHeaderAtEnd, rowLabels } = frameHeatmap);
     }
     valueField ??= frameHeatmap.valueField;
     xIsTime = xIsTime && frameXIsTime(frame);
@@ -755,5 +776,6 @@ export function frameToBinnedHeatmap(
     valueName: valueName ?? 'Value',
     xInterval,
     xHeaderAtEnd,
+    rowLabels,
   };
 }
