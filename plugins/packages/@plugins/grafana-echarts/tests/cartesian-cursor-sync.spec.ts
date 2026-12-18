@@ -16,6 +16,33 @@ const AFTER_THROTTLE_MS = 300;
 /** The vertical cursor of a core panel. uPlot adds the class `u-off` when the cursor is not on the plot. */
 const coreCursor = (panel: Locator) => panel.locator('.u-cursor-x');
 const syncLine = (panel: Locator) => panel.locator('[data-testid="cursor-sync-line"]');
+const syncLineY = (panel: Locator) => panel.locator('[data-testid="cursor-sync-line-y"]');
+
+type Box = { x: number; y: number; width: number; height: number };
+
+const syncedPlotOf = async (panel: Locator): Promise<Box> => {
+  const vertical = (await syncLine(panel).boundingBox())!;
+  const horizontal = (await syncLineY(panel).boundingBox())!;
+  return { x: horizontal.x, y: vertical.y, width: horizontal.width, height: vertical.height };
+};
+
+const lineHeightOffBy = async (panel: Locator, relY: number) => {
+  const line = await syncLineY(panel).boundingBox();
+  if (!line) {
+    return Infinity;
+  }
+  const plot = await syncedPlotOf(panel);
+  return Math.abs(line.y - (plot.y + relY * plot.height));
+};
+
+const moveStraightDown = async (page: Page, plot: Box, heights: number[], check: (relY: number) => Promise<void>) => {
+  const x = plot.x + plot.width * 0.6;
+  await page.mouse.move(x - 40, plot.y + plot.height * heights[0]);
+  for (const relY of heights) {
+    await page.mouse.move(x, plot.y + plot.height * relY, { steps: 10 });
+    await check(relY);
+  }
+};
 
 // The pointer goes to the middle of the plot and moves on for some frames, as a user moves it. After a hover of a
 // core panel, the first time from the bus hides the cursor of the core panels until a later move: see "Notes / gaps"
@@ -67,9 +94,47 @@ test('a hover of a core panel draws the crosshair of the ECharts panel, and a le
 
   await sweepOut(page, core.locator('.u-over'));
   await expect(syncLine(echarts)).toBeHidden();
+  await expect(syncLineY(echarts)).toBeHidden();
   // The line stays hidden after the last hover that core publishes after its clear.
   await page.waitForTimeout(AFTER_THROTTLE_MS);
   await expect(syncLine(echarts)).toBeHidden();
+  await expect(syncLineY(echarts)).toBeHidden();
+});
+
+test('the horizontal line of the ECharts panels is at the height of the pointer on a core panel, also for a move straight down', async ({
+  gotoDashboardPage,
+  readProvisionedDashboard,
+  page,
+}) => {
+  const dashboardPage = await gotoDashboardPage(await readProvisionedDashboard({ fileName: 'cursor-sync.json' }));
+  const { core, echarts } = await panelsOf(dashboardPage);
+  const heatmap = dashboardPage.getPanelByTitle('echarts: Heatmap (Single)').locator;
+
+  await moveStraightDown(page, (await core.locator('.u-over').boundingBox())!, [0.3, 0.7], async (relY) => {
+    for (const panel of [echarts, heatmap]) {
+      await expect(syncLineY(panel)).toBeVisible();
+      await expect.poll(() => lineHeightOffBy(panel, relY)).toBeLessThanOrEqual(1.5);
+    }
+  });
+});
+
+test('the horizontal line of an ECharts panel is at the height of the pointer on another ECharts panel', async ({
+  gotoDashboardPage,
+  readProvisionedDashboard,
+  page,
+}) => {
+  const dashboardPage = await gotoDashboardPage(await readProvisionedDashboard({ fileName: 'cursor-sync.json' }));
+  const { core, echarts } = await panelsOf(dashboardPage);
+  const heatmap = dashboardPage.getPanelByTitle('echarts: Heatmap (Single)').locator;
+  await hover(page, core.locator('.u-over'));
+  await expect(syncLineY(echarts)).toBeVisible();
+  const plot = await syncedPlotOf(echarts);
+  await leave(page);
+
+  await moveStraightDown(page, plot, [0.3, 0.7], async (relY) => {
+    await expect(syncLineY(heatmap)).toBeVisible();
+    await expect.poll(() => lineHeightOffBy(heatmap, relY)).toBeLessThanOrEqual(1.5);
+  });
 });
 
 // The Histogram has a uPlot plot, but publishes no hover and no clear.

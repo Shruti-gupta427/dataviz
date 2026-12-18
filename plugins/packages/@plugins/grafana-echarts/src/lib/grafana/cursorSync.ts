@@ -7,16 +7,21 @@ import { DashboardCursorSync } from '@grafana/schema';
 // https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/modify-dashboard-settings/#modify-graph-tooltip-behavior
 // https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/events/common.ts
 
+export interface CursorPoint {
+  time: number;
+  panelRelY: number;
+}
+
 export interface CursorSyncHandlers {
   /** Shows the time of another panel. */
-  hover: (time: number, sync: DashboardCursorSync) => void;
+  hover: (point: CursorPoint, sync: DashboardCursorSync) => void;
   /** Removes the time of another panel. */
   clear: () => void;
 }
 
 export interface CursorSync {
   /** Publishes the time under the pointer. */
-  hover: (time: number) => void;
+  hover: (point: CursorPoint) => void;
   /** Publishes that the pointer left the plot. */
   clear: () => void;
   /** Gives the last time of another panel to `hover` of the handlers again, if no clear ended it. */
@@ -39,6 +44,16 @@ function plotUnderPointer(): Element | undefined {
   return [...document.getElementsByClassName('u-over')].find((plot) => plot.matches(':hover'));
 }
 
+function isUplotPlot(target: EventTarget | null): target is Element {
+  return target instanceof Element && target.classList.contains('u-over');
+}
+
+const HALF_HEIGHT = 0.5;
+
+function toPanelRelY(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : HALF_HEIGHT;
+}
+
 export function connectCursorSync(
   eventBus: EventBus,
   getSync: () => DashboardCursorSync,
@@ -48,11 +63,12 @@ export function connectCursorSync(
   // does not set it.
   const own = new WeakSet<BusEvent>();
   // The last hover of another panel, until a clear ends it.
-  let source: { origin: BusEvent['origin']; uplot: boolean; time: number } | null = null;
+  let source: { origin: BusEvent['origin']; uplot: boolean; point: CursorPoint; pinned: boolean } | null = null;
   // The plot of each core panel that had a hover.
   const plots = new Map<BusEvent['origin'], Element>();
+  let corePointer: { plot: Element; panelRelY: number } | undefined;
   let frame = 0;
-  let pending: number | null = null;
+  let pending: CursorPoint | null = null;
   let published = false;
   let repeat: ReturnType<typeof setTimeout> | undefined;
 
@@ -69,7 +85,7 @@ export function connectCursorSync(
     if (pending != null) {
       published = true;
       clearTimeout(repeat);
-      publish(new DataHoverEvent({ point: { time: pending } }));
+      publish(new DataHoverEvent({ point: { ...pending } }));
     }
   };
 
@@ -104,8 +120,44 @@ export function connectCursorSync(
     return plot != null && plot === (plots.get(origin) ?? plot);
   };
 
+  // The same rules as for a new hover: the dashboard setting can change, and the pointer can leave the uPlot plot.
+  const replay = () => {
+    if (source == null) {
+      return;
+    }
+    const sync = getSync();
+    if (sync === DashboardCursorSync.Off || !isReal(source.uplot, source.origin)) {
+      source = null;
+      handlers.clear();
+      return;
+    }
+    handlers.hover(source.point, sync);
+  };
+
+  const followCorePointer = ({ target, clientY }: MouseEvent) => {
+    if (!isUplotPlot(target) || (source?.pinned && target === corePointer?.plot)) {
+      return;
+    }
+    const { top, height } = target.getBoundingClientRect();
+    corePointer = { plot: target, panelRelY: toPanelRelY((clientY - top) / height) };
+    if (source?.uplot && !source.pinned) {
+      source.point = { ...source.point, panelRelY: corePointer.panelRelY };
+      replay();
+    }
+  };
+
+  const pinCorePointer = ({ target }: MouseEvent) => {
+    if (source?.uplot && target === corePointer?.plot) {
+      source.pinned = true;
+    }
+  };
+
+  window.addEventListener('mousemove', followCorePointer, true);
+  window.addEventListener('click', pinCorePointer, true);
+
   const hovers = eventBus.getStream(DataHoverEvent).subscribe((event) => {
     const time = event.payload?.point?.time;
+    const panelRelY = toPanelRelY(event.payload?.point?.panelRelY);
     const uplot = event.tags?.has(UPLOT_TAG) === true;
     // A hover of core does not name its plot. Core publishes the first hover of a move in the pointer event on the plot,
     // and the next ones from a timer.
@@ -121,8 +173,14 @@ export function connectCursorSync(
     clearTimeout(repeat);
     const sync = getSync();
     if (sync !== DashboardCursorSync.Off) {
-      source = { origin: event.origin, uplot, time };
-      handlers.hover(time, sync);
+      if (plot) {
+        corePointer = { plot, panelRelY };
+      }
+      const followed = uplot && corePointer?.plot === plotUnderPointer() ? corePointer : undefined;
+      const point = { time, panelRelY: followed?.panelRelY ?? panelRelY };
+      const pinned = !plot && source?.origin === event.origin && source?.pinned === true;
+      source = { origin: event.origin, uplot, point, pinned };
+      handlers.hover(point, sync);
     }
   });
 
@@ -139,29 +197,19 @@ export function connectCursorSync(
   });
 
   return {
-    hover: (time) => {
+    hover: (point) => {
       if (getSync() === DashboardCursorSync.Off) {
         return;
       }
-      pending = time;
+      pending = point;
       frame ||= requestAnimationFrame(flush);
     },
     clear,
-    // The same rules as for a new hover: the dashboard setting can change, and the pointer can leave the uPlot plot.
-    replay: () => {
-      if (source == null) {
-        return;
-      }
-      const sync = getSync();
-      if (sync === DashboardCursorSync.Off || !isReal(source.uplot, source.origin)) {
-        source = null;
-        handlers.clear();
-        return;
-      }
-      handlers.hover(source.time, sync);
-    },
+    replay,
     dispose: () => {
       clear();
+      window.removeEventListener('mousemove', followCorePointer, true);
+      window.removeEventListener('click', pinCorePointer, true);
       hovers.unsubscribe();
       clears.unsubscribe();
     },

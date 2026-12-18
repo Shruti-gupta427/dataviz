@@ -41,7 +41,7 @@ import { TimeZoomOutContext } from './TimeZoomOutContext';
 import { ChartInitContext } from './chartInitContext';
 import { type ReplacedChartState, readReplacedChartState, useChartOption } from './hooks/useChartOption';
 import { useChartResize } from './hooks/useChartResize';
-import { CURSOR_SYNC_LINE_STYLE, useCursorSync } from './hooks/useCursorSync';
+import { CURSOR_SYNC_LINE_STYLE, CURSOR_SYNC_LINE_Y_STYLE, useCursorSync } from './hooks/useCursorSync';
 import { useGutterSync } from './hooks/useGutterSync';
 import { useDevicePixelRatio } from './hooks/useDevicePixelRatio';
 import { useRelationsPersistence } from './hooks/useRelationsPersistence';
@@ -274,7 +274,8 @@ export const EChart: React.FC<Props> = ({
     [chartContext, timeAxis]
   );
   const cursorSyncLineRef = useRef<HTMLDivElement>(null);
-  useCursorSync(syncedTooltip ? chart : null, panelDOMRef, cursorSyncLineRef, {
+  const cursorSyncLineYRef = useRef<HTMLDivElement>(null);
+  useCursorSync(syncedTooltip ? chart : null, panelDOMRef, cursorSyncLineRef, cursorSyncLineYRef, {
     tooltip: { state: tooltipState, showSynced, hideSynced },
     syncedTooltip,
     showTooltip: tooltipMode !== TooltipDisplayMode.None,
@@ -452,13 +453,20 @@ export const EChart: React.FC<Props> = ({
       </div>
       {cells && <ChartCells cells={cells} />}
       {viewport?.isZoomed && <ResetZoomButton onClick={resetZoom} />}
-      {/* Not in the scroll box, so the line starts after the padding of the box, where the chart starts. */}
+      {/* Not in the scroll box, so the lines start after the padding of the box, where the chart starts. */}
       {syncedTooltip && (
-        <div
-          ref={cursorSyncLineRef}
-          style={{ ...CURSOR_SYNC_LINE_STYLE, left: gutter.left }}
-          data-testid="cursor-sync-line"
-        />
+        <>
+          <div
+            ref={cursorSyncLineRef}
+            style={{ ...CURSOR_SYNC_LINE_STYLE, left: gutter.left }}
+            data-testid="cursor-sync-line"
+          />
+          <div
+            ref={cursorSyncLineYRef}
+            style={{ ...CURSOR_SYNC_LINE_Y_STYLE, left: gutter.left }}
+            data-testid="cursor-sync-line-y"
+          />
+        </>
       )}
       {!isPreview && (
         <EChartsTooltip
