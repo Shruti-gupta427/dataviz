@@ -347,7 +347,6 @@ export function resolveSeriesValues(
   });
 }
 
-
 /** A value that a bar can draw: not missing and not NaN. */
 function isDrawnValue(value: number | null | undefined): value is number {
   return value != null && !Number.isNaN(value);
