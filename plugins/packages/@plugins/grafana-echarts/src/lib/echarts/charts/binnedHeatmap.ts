@@ -1,4 +1,10 @@
-import { type AbsoluteTimeRange, getDisplayProcessor, type TimeRange } from '@grafana/data';
+import {
+  type AbsoluteTimeRange,
+  FieldType,
+  getDisplayProcessor,
+  getFieldDisplayName,
+  type TimeRange,
+} from '@grafana/data';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { type VizLegendItem } from '@grafana/ui';
 import { debug, LOG_LEVELS } from 'development';
@@ -34,7 +40,7 @@ import { HEATMAP_EXEMPLAR_COLOR_DEFAULT, HEATMAP_LARGE_THRESHOLD } from 'lib/ech
 import { buildExemplarMarkerSeries } from 'lib/echarts/options/exemplarMarkers';
 import { getHeatmapColorAt, getHeatmapColorScale } from 'lib/echarts/options/heatmapVisualMap';
 import { getLargeBinnedHeatmapSeries } from 'lib/echarts/options/largeBinnedHeatmap';
-import { getValueFormatter } from 'lib/echarts/style';
+import { formatEChartsValue, getValueFormatter } from 'lib/echarts/style';
 import { type BrushSelection } from 'lib/echarts/timeBrush';
 import { buildBinnedHeatmapSyncedTooltip } from 'lib/echarts/tooltip/binnedHeatmap';
 import { buildExemplarTooltipModel } from 'lib/echarts/tooltip/exemplar';
@@ -47,6 +53,7 @@ import {
 } from 'lib/echarts/options/cartesian';
 import { buildTimeSeriesLegendItems } from 'lib/echarts/options/legendItems';
 import { readExemplarFrame } from 'lib/grafana/exemplars';
+import { isSeriesHiddenByName } from 'lib/grafana/fields/seriesConfig';
 import { getDefaultShortValueFieldConfig } from 'lib/grafana/fields/fieldConfig';
 import { calculateHeatmapFrames } from 'lib/grafana/heatmap/calculate';
 import { findOutsideDataRange } from 'lib/grafana/time/outsideRange';
@@ -272,6 +279,36 @@ export function getBinnedHeatmapSelection(ctx: ChartContext): BrushSelection {
   };
 }
 
+/** One tooltip row for each line that has a point in the hovered column. */
+function getOverlayRows(ctx: ChartContext, time: number, start: number, end: number) {
+  return getOverlayFrames(ctx).flatMap((frame) => {
+    const times = frame.fields.find((field) => field.type === FieldType.time)?.values;
+    if (!times) {
+      return [];
+    }
+    // Prefer the exact timestamp. Otherwise take a point that falls inside the cell.
+    let index = times.findIndex((t) => Number(t) === time);
+    if (index < 0) {
+      index = times.findIndex((t) => Number(t) >= start && Number(t) < end);
+    }
+    if (index < 0) {
+      return [];
+    }
+    return frame.fields
+      .filter((field) => field.type === FieldType.number && field.values[index] != null)
+      .map((field) => {
+        const value = field.values[index];
+        return {
+          color: field.display?.(value).color,
+          label: getFieldDisplayName(field, frame, ctx.frames),
+          value: formatEChartsValue(value, getValueFormatter(field, ctx.theme, ctx.timeZone)),
+          rawValue: typeof value === 'number' ? value : null,
+          source: { field, rowIndex: index },
+        };
+      });
+  });
+}
+
 function getCellScale(
   ctx: ChartContext<HeatmapSeriesType>,
   heatmap: BinnedHeatmapData,
@@ -313,6 +350,7 @@ function getCellScale(
       theme,
       timeZone,
       formatValue: formatCellValue,
+      overlayRows: (time, start, end) => getOverlayRows(ctx, time, start, end),
       tooltipSink: ctx.tooltipSink,
       allBuckets: options.tooltip?.mode === TooltipDisplayMode.Multi,
       formatY: getBinnedHeatmapYFormatter(options.yAxis),
@@ -477,7 +515,21 @@ function splitFrames(ctx: ChartContext): SplitFrames {
     return cached.split;
   }
   const overlayFrames = getOverlayFrames(ctx);
-  const heatmapSourceFrames = ctx.frames.filter((frame) => !frameHasCartesianOverride(frame));
+  // The legend only lists the lines, never the heatmap buckets. So when there is a line,
+  // a legend click should not be able to strip the buckets away.
+  const sourceFrames = ctx.sourceFrames ?? ctx.frames;
+  const hasOverlay = sourceFrames.some(frameHasCartesianOverride);
+  const allFrames = hasOverlay ? sourceFrames : ctx.frames;
+  let heatmapSourceFrames = allFrames.filter((frame) => !frameHasCartesianOverride(frame));
+  if (hasOverlay) {
+    // A bucket the user hid by name in the panel settings stays hidden.
+    heatmapSourceFrames = heatmapSourceFrames.map((frame) => ({
+      ...frame,
+      fields: frame.fields.filter(
+        (field) => field.type !== FieldType.number || !isSeriesHiddenByName(ctx.fieldConfig, field.name)
+      ),
+    }));
+  }
 
   // "Calculate from data" bins raw series with core's own transformer. Without
   // a host transformer, the raw frames are drawn as rows.
@@ -486,7 +538,7 @@ function splitFrames(ctx: ChartContext): SplitFrames {
     : undefined;
 
   // returns null when there are no frames, otherwise throw
-  const heatmap = frameToBinnedHeatmap(calculated ?? heatmapSourceFrames, ctx.frames, {
+  const heatmap = frameToBinnedHeatmap(calculated ?? heatmapSourceFrames, allFrames, {
     filter: ctx.options.filterValues,
     rowsScale: toRowsScale(ctx.options.rowsFrame?.yBucketScale),
     valueName: ctx.options.rowsFrame?.value,

@@ -373,6 +373,8 @@ export interface StreamTooltipContext {
 
 /** Theme + formatting context the binned heatmap tooltip needs to match Grafana. */
 export interface BinnedHeatmapTooltipContext {
+  /** Values of the lines drawn over the heatmap, for the hovered column. */
+  overlayRows?: (time: number, start: number, end: number) => TooltipRow[];
   theme: GrafanaTheme2;
   timeZone: string;
   formatValue: ValueFormatter;

@@ -162,6 +162,10 @@ function binnedHeatmapTooltip(data: BinnedHeatmapData, ctx: BinnedHeatmapTooltip
       bucketRow(Number(tuple[1]), Number(tuple[3])),
       ...(data.xInterval ? [{ label: 'Duration', value: formatMilliseconds(data.xInterval) }] : []),
     ];
+    // All mode already lists the lines, so only Single mode needs them added.
+    if (!ctx.allBuckets) {
+      cellRows.push(...(ctx.overlayRows?.(headerX, xStart, Number(tuple[2])) ?? []));
+    }
     // All mode: the rows of the column. As in core, the pinned tooltip has the rows of the cell.
     const hoveredColumn = ctx.allBuckets && cell ? columnRows(columnOf(cell.xStart), cell, color) : undefined;
     const histogram = ctx.showHistogram && cell ? data.columns?.get(cell.field)?.(cell.rowIndex) : undefined;
