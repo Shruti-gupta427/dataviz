@@ -7,6 +7,8 @@ import { studies } from './studies.ts';
 export interface Example {
 	options?: Record<string, unknown>;
 	defaults?: Record<string, unknown>;
+	seriesTypes?: Record<string, 'bar' | 'line' | 'scatter'>;
+	overlay?: (fields: Column[]) => Column[];
 	colors?: Record<string, string>;
 	nodes?: Column[];
 	startHour?: number;
@@ -146,6 +148,34 @@ export const cases: Example[] = [
 		description: 'Request counts by duration and time',
 		kind: 'heatmap',
 		names: ['10', '20', '30', '40', '50'],
+	},
+	{
+		group: 'Mixed',
+		label: 'Latency heatmap with request volume',
+		description: 'The line shows the total request count across all latency buckets at each time.',
+		kind: 'heatmap',
+		names: ['10', '20', '30', '40', '50'],
+		seriesTypes: { Requests: 'line' },
+		colors: { Requests: 'purple' },
+		overlay: ([time, ...buckets]) => [
+			time,
+			{
+				name: 'Requests',
+				type: 'number',
+				config: {},
+				values: time.values.map((_, i) => buckets.reduce((sum, bucket) => sum + Number(bucket.values[i]), 0)),
+			},
+		],
+	},
+	{
+		group: 'Mixed',
+		label: 'Traffic by service',
+		description: 'Compare Search (bars), Catalog (line) and Checkout (points) in requests per second.',
+		kind: 'line',
+		unit: 'reqps',
+		names: ['Search', 'Catalog', 'Checkout'],
+		colors: { Search: 'dark-blue', Catalog: 'yellow', Checkout: 'light-orange' },
+		seriesTypes: { Search: 'bar', Checkout: 'scatter' },
 	},
 	{ group: 'Matrix', label: 'Service scores', description: 'Compare services across four metrics', kind: 'matrix' },
 	{
@@ -312,10 +342,16 @@ export function panelDescription({ context, description }: Example) {
 
 export function config(i: number) {
 	const { kind, workload, options, defaults = {}, colors = {} } = cases[i];
-	const overrides = Object.entries(colors).map(([name, fixedColor]) => ({
-		matcher: { id: 'byName', options: name },
-		properties: [{ id: 'color', value: { mode: 'fixed', fixedColor } }],
-	}));
+	const overrides = [
+		...Object.entries(colors).map(([name, fixedColor]) => ({
+			matcher: { id: 'byName', options: name },
+			properties: [{ id: 'color', value: { mode: 'fixed', fixedColor } }],
+		})),
+		...Object.entries(cases[i].seriesTypes ?? {}).map(([name, value]) => ({
+			matcher: { id: 'byName', options: name },
+			properties: [{ id: 'custom.seriesType', value }],
+		})),
+	];
 	const panel = panels[kind];
 	return {
 		specVersion: 1,
@@ -347,9 +383,10 @@ export function snapshot(i: number, rangeEnd?: number) {
 			results: { A: { status: 200, frames: workloads[workload](from, to) } },
 		};
 	}
-	const { columns, nodes } = cases[i];
+	const { columns, nodes, overlay } = cases[i];
 	const fields = columns?.(from, to) ?? exampleColumns(i, from);
 	const frames = i === 4 ? [] : [frame(fields)];
+	if (overlay) frames.push(frame(overlay(fields)));
 	if (nodes) frames.push(frame(nodes));
 	return { range: { from, to }, capturedAt, results: { A: { status: 200, frames } } };
 }
