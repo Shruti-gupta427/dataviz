@@ -91,3 +91,39 @@ describe('GeoJSON layer styles', () => {
     expect(src('')).toBe('public/maps/countries.geojson');
   });
 });
+
+describe('GeoJSON point styles', () => {
+  setGeoJsonSource('points.geojson', {
+    type: 'FeatureCollection',
+    features: [feature({ type: 'Point', coordinates: [0, 0] }, { name: 'Pune' })],
+  });
+  const point = (style: object, rules: object[] = []) =>
+    getGeoJsonLayers([layer({ src: 'points.geojson', style, rules })], theme)[0].features[0].style.point;
+
+  it('stays a plain circle by default', () => {
+    expect(point({})).toBeUndefined();
+  });
+
+  it('takes the symbol, rotation and a text from a feature property', () => {
+    const style = {
+      symbol: { mode: 'fixed', fixed: 'img/icons/marker/triangle.svg' },
+      rotation: { fixed: 45 },
+      text: { mode: 'field', field: 'name' },
+    };
+    expect(point(style)).toMatchObject({
+      symbol: 'img/icons/marker/triangle.svg',
+      rotation: 45,
+      text: { value: 'Pune' },
+    });
+  });
+
+  it('takes the style of a matching rule', () => {
+    const rules = [
+      {
+        check: { property: 'name', operation: ComparisonOperation.EQ, value: 'Pune' },
+        style: { text: { mode: 'fixed', fixed: 'hi' } },
+      },
+    ];
+    expect(point({}, rules)).toMatchObject({ text: { value: 'hi' } });
+  });
+});
