@@ -2884,6 +2884,63 @@
       "options": {
         "showValue": "always"
       }
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "900 points are more than half of the panel width, so the panel shows the message of core and no chart. Make the panel wider than 1800 px to see the cells.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 144
+      },
+      "id": 20,
+      "maxDataPoints": 900,
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "scenarioId": "random_walk",
+          "seriesCount": 1
+        }
+      ],
+      "title": "core: Too many points",
+      "type": "status-history"
+    },
+    {
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "description": "900 points are more than half of the panel width, so the panel shows the message of core and no chart. Make the panel wider than 1800 px to see the cells.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 144
+      },
+      "id": 116,
+      "options": {},
+      "targets": [
+        {
+          "panelId": 20,
+          "refId": "A",
+          "withTransforms": true
+        }
+      ],
+      "title": "echarts: Too many points",
+      "type": "grafana-echartsstatushistory-panel"
     }
   ],
   "preload": false,

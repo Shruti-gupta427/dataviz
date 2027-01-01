@@ -2,6 +2,7 @@ import { getFieldDisplayName, type ValueFormatter } from '@grafana/data';
 import { SortOrder } from '@grafana/schema';
 import { type CallbackDataParams, type TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { isSymbolSeriesType } from 'lib/echarts/options/cartesian';
+import { valueColorMark } from 'lib/echarts/tooltip/colorMark';
 import { formatEChartsValue, unwrapEChartsValue } from 'lib/echarts/style';
 import { getFieldConfigFromField } from 'lib/grafana/fields/fieldConfig';
 import { isSeriesHiddenByName } from 'lib/grafana/fields/seriesConfig';
@@ -155,7 +156,8 @@ function expandMultiValueRows(
   resolveValueFormatter: TooltipValueFormatterResolver,
   color: string | undefined,
   resolveField: TooltipFieldResolver | undefined,
-  hiddenByName: (name: string) => boolean
+  hiddenByName: (name: string) => boolean,
+  valueColorMarks: boolean | undefined
 ): TooltipRow[] {
   const packed = Array.isArray(item.value) ? item.value : [];
   return dimensions.flatMap((label, dimension) => {
@@ -178,6 +180,7 @@ function expandMultiValueRows(
         ),
         seriesIndex: item.seriesIndex,
         source,
+        ...(valueColorMarks && valueColorMark(source)),
       },
     ];
   });
@@ -226,6 +229,7 @@ export function buildTooltipModel(
     multiValueDimensions,
     multiValueOffset = 1,
     fieldConfig,
+    valueColorMarks,
   }: TooltipModelOptions = {}
 ): TooltipModel {
   const items = Array.isArray(params) ? params : [params];
@@ -256,7 +260,8 @@ export function buildTooltipModel(
             resolveValueFormatter,
             tooltipColor(item.color),
             resolveField,
-            hiddenByName
+            hiddenByName,
+            valueColorMarks
           );
         }
         // An item with no value (the mean of an empty box) has no row.
@@ -310,6 +315,7 @@ export function buildTooltipModel(
         // Every row carries its own source so the overlay can surface the clicked
         // row's data links / ad-hoc filters, mirroring core's hovered-series footer.
         source,
+        ...(valueColorMarks && valueColorMark(source)),
       },
     ];
   });

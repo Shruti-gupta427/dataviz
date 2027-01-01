@@ -36,6 +36,7 @@ The rendered tests of each option are in
 | Highlight full area on hover           | `fullHighlight`: a `shadow` axis pointer on the category axis                                                                   | Supported    |
 | Color by field                         | `colorByField`: each bar takes the display color of that field in the same row                                                  | Supported    |
 | Tooltip: mode                          | `tooltip.mode`; All uses the `axis` trigger on the category axis too                                                            | Supported    |
+| Tooltip: color mark                    | A color scheme by value gives a dot after the value, and other schemes a line before the name                                   | Supported    |
 | Legend                                 | Grafana legend via `addLegendOptions`                                                                                           | Supported    |
 | —                                      | Annotations and exemplars on the time x-axis (core Bar chart has none), see [timeseries.md](./timeseries.md)                    | ECharts-only |
 | Animation                              | `animation.enabled` (Advanced, **off by default** for every family)                                                             | Supported    |

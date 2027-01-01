@@ -70,7 +70,24 @@
     "fieldOptions": {
       "type": "object",
       "properties": {
-        "custom": { "type": "object" },
+        "custom": {
+          "type": "object",
+          "properties": {
+            "hideFrom": {
+              "type": "object",
+              "properties": {
+                "tooltip": { "type": "boolean" },
+                "viz": { "type": "boolean" },
+                "legend": { "type": "boolean" }
+              },
+              "required": ["tooltip", "viz", "legend"],
+              "additionalProperties": false,
+              "default": { "tooltip": false, "viz": false, "legend": false }
+            }
+          },
+          "additionalProperties": false
+        },
+        "actions": { "type": "array", "items": { "type": "object" } },
         "varMappings": { "type": "object", "additionalProperties": { "type": "string" } },
         "unit": { "type": "string" },
         "min": { "type": ["number", "null"] },

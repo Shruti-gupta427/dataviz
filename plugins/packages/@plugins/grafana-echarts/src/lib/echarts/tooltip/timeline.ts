@@ -1,5 +1,6 @@
 import { timeHeader } from './timeHeader';
 import { type TopLevelFormatterParams } from 'echarts/types/dist/shared';
+import { isColorByValue } from 'lib/echarts/tooltip/colorMark';
 import { fmtDuration } from 'lib/grafana/timeline/duration';
 import { type TimelineLane, type TimelineModel, type TimelineSegment } from 'lib/grafana/timeline/types';
 import { type TimelineTooltipContext, type TooltipModel, type TooltipRow } from 'lib/echarts/tooltip/types';
@@ -34,7 +35,7 @@ export function buildTimelineTooltipModel(
     }
     const { lane, segment } = item;
     const source = { field: lane.field, rowIndex: segment.rowIndex };
-    const valueRow = { color: segment.color, label: lane.name, value: segment.text, source };
+    const valueRow = laneRow(lane, segment);
 
     if (ctx.mode === 'samples') {
       return { header: timeHeader(segment.start, ctx.timeZone), rows: [valueRow], source };
@@ -81,6 +82,17 @@ export function findTimelineSegment(lane: TimelineLane, time: number, cellWidth?
   return nearest && Math.abs(time - nearest.start) <= cellWidth / 2 ? nearest : undefined;
 }
 
+/** The row of the state of a lane. The color is the color of the segment. */
+function laneRow(lane: TimelineLane, segment: TimelineSegment): TooltipRow {
+  return {
+    color: segment.color,
+    ...(isColorByValue(lane.field) && { colorByValue: true }),
+    label: lane.name,
+    value: segment.text,
+    source: { field: lane.field, rowIndex: segment.rowIndex },
+  };
+}
+
 /** One row for each lane with a segment. */
 function buildLaneRows(
   model: TimelineModel,
@@ -91,8 +103,7 @@ function buildLaneRows(
     if (!segment) {
       return [];
     }
-    const source = { field: lane.field, rowIndex: segment.rowIndex };
-    return [{ color: segment.color, label: lane.name, value: segment.text, source }];
+    return [laneRow(lane, segment)];
   });
 }
 

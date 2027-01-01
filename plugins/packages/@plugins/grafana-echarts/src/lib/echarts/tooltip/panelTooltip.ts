@@ -71,6 +71,7 @@ export function buildPanelTooltip(
   const multiValueDimensions = chartModule.getTooltipDimensions?.(ctx);
   const formatHeader = axisType === 'time' ? makeHeaderValueFormatter(ctx.timeZone, multiValueDimensions) : undefined;
   const itemModel = chartModule.getTooltipItemModel?.(ctx);
+  const valueColorMarks = chartModule.hasValueColorMarks?.(ctx);
 
   const sharedCategoryAxis = axisType === 'category' && chartModule.sharedCategoryAxis === true;
   const option = getSilentTooltipOption(
@@ -85,6 +86,7 @@ export function buildPanelTooltip(
         multiValueDimensions,
         multiValueOffset: chartModule.tooltipDimensionOffset,
         fieldConfig: ctx.fieldConfig,
+        valueColorMarks,
       }),
     ctx.tooltipSink ?? NOOP_TOOLTIP_SINK,
     // A band over the hovered category; the default is the time crosshair.

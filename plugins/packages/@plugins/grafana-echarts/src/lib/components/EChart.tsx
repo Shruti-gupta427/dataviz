@@ -9,7 +9,6 @@ import { type EChartsType, init } from 'lib/echarts/echarts';
 import { type PickedHeatmapRange } from 'lib/echarts/options/heatmapRange';
 import {
   buildPanelPointerTooltip,
-  buildPanelResizeOption,
   buildPanelSyncedTooltip,
   hasTimeAxis,
   hasTimeBrush,
@@ -142,11 +141,6 @@ export const EChart: React.FC<Props> = ({
       chartModule.getSettledResizeOption?.(chartContext, { plotWidth, plotHeight }),
     [chartContext, chartModule]
   );
-  const resizeOption = useMemo(() => buildPanelResizeOption(chartContext), [chartContext]);
-  const getResizeOption = useCallback(
-    (plotWidth: number, plotHeight: number) => resizeOption?.({ isGrafanaLegend, plotWidth, plotHeight }),
-    [isGrafanaLegend, resizeOption]
-  );
   const rebuildOnResize = useMemo(
     () =>
       typeof chartModule.rebuildOnResize === 'function'
@@ -196,6 +190,7 @@ export const EChart: React.FC<Props> = ({
   const {
     sink: tooltipSink,
     reportTrigger: reportTooltipTrigger,
+    suspendEmphasis,
     state: tooltipState,
     dismiss: dismissTooltip,
     hold: holdTooltip,
@@ -334,6 +329,7 @@ export const EChart: React.FC<Props> = ({
     tooltipSink,
     tooltipPointerTime: getTooltipPointerTime,
     reportTooltipTrigger,
+    suspendEmphasis,
     relationsViewRef,
     heatmapRangeRef,
     treemapRoot,
@@ -345,7 +341,6 @@ export const EChart: React.FC<Props> = ({
     enabled: !isPreview,
     strategy: resizeStrategy,
     getSettledOption: getSettledResizeOption,
-    getResizeOption,
   });
   const syncedTooltip = useMemo(
     () => (isTimeChart ? buildPanelSyncedTooltip(chartContext) : undefined),
@@ -445,6 +440,7 @@ export const EChart: React.FC<Props> = ({
   // Multi-lane markers push the time labels down by a lane for each annotation frame, so the band that counts as
   // the labels has to grow with them, or a drag of the labels does not pan (issue #1081).
   const xAxisLabelBand = X_AXIS_LABEL_BAND + getAnnotationLaneOffset(chartContext);
+  const tickTimes = useMemo(() => chartModule.getXTickTimes?.(chartContext), [chartModule, chartContext]);
   useTimeAxisPan(
     timeAxis && pan !== null ? chart : null,
     axisRange,
@@ -452,7 +448,8 @@ export const EChart: React.FC<Props> = ({
     chartContext.timeZone,
     plotWidth,
     pan ?? undefined,
-    xAxisLabelBand
+    xAxisLabelBand,
+    tickTimes
   );
   // Pan of a y axis with a drag of its labels (issue #559). The pan does not change the time range.
   useValueAxisPan(valuePanChart, yAxesRef, dismissTooltip);
@@ -479,9 +476,17 @@ export const EChart: React.FC<Props> = ({
   const touchTime = useMemo(
     () =>
       timeAxis && pan !== null
-        ? { range: axisRange, onChangeTimeRange, timeZone: chartContext.timeZone, plotWidth, zoomOut, host: pan }
+        ? {
+            range: axisRange,
+            onChangeTimeRange,
+            timeZone: chartContext.timeZone,
+            plotWidth,
+            tickTimes,
+            zoomOut,
+            host: pan,
+          }
         : null,
-    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, plotWidth, zoomOut]
+    [timeAxis, pan, axisRange, onChangeTimeRange, chartContext.timeZone, plotWidth, tickTimes, zoomOut]
   );
   // The points of the touch navigation, made on the first touch after the data changes.
   const getTouchPoints = useMemo(() => {
@@ -545,7 +550,8 @@ export const EChart: React.FC<Props> = ({
             marginTop: startsAtBottom ? plotRest : plotTop,
             marginBottom: startsAtBottom ? plotTop : plotRest,
             touchAction: touch ? (tooltipState.pinned && touchNav ? 'none' : 'pan-y') : undefined,
-            letterSpacing: viewport && 'normal',
+            // A gauge must draw with the same letter spacing as the canvas that measures its names.
+            letterSpacing: viewport || chartContext.family === 'gauge' ? 'normal' : undefined,
           }}
           role={accessibleText === undefined ? undefined : 'img'}
           aria-label={accessibleText}

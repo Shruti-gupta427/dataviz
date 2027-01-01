@@ -40,7 +40,7 @@ function main() {
   const summaries = [];
   const reports = [];
   for (const pkg of packages) {
-    if (!fs.existsSync(path.join(pkg.path, 'jest.config.js'))) {
+    if (!['jest.config.js', 'jest.config.cjs'].some((file) => fs.existsSync(path.join(pkg.path, file)))) {
       throw new Error(`Missing Jest configuration for ${pkg.name}`);
     }
     const baseName = shortName(pkg.name);

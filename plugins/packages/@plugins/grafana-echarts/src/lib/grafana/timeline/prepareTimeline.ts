@@ -432,5 +432,13 @@ export function prepareTimeline(series: DataFrame[], options: PrepareTimelineOpt
 
   const valueFields = frames.flatMap((frame) => frame.fields.filter((field) => field.type !== FieldType.time));
   const legendItems = getTimelineLegendItems(valueFields, opts.theme);
-  return { model: { lanes, legendItems, sampleInterval } };
+  return {
+    model: {
+      lanes,
+      legendItems,
+      sampleInterval,
+      sampleTimes: opts.mode === 'samples' ? times : undefined,
+      firstFrameRows: frames[0].length,
+    },
+  };
 }

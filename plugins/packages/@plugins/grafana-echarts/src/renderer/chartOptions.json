@@ -5197,7 +5197,7 @@
       },
       {
         "path": "rowsFrame.layout",
-        "description": "Where the label is on each bucket: at the top edge (le), in the middle (unknown) or at the bottom edge (ge). Auto reads the le or ge labels of the data.",
+        "description": "Label at the top (le), middle (unknown) or bottom (ge) of each bucket. Auto uses the data.",
         "tier": "default",
         "default": "auto",
         "schema": { "enum": ["auto", "le", "unknown", "ge"] },
@@ -5793,6 +5793,22 @@
       }
     ],
     "fieldConfig": [
+      {
+        "path": "custom.hideFrom",
+        "description": "Series: Hide in area",
+        "tier": "default",
+        "default": { "tooltip": false, "viz": false, "legend": false },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tooltip": { "type": "boolean" },
+            "viz": { "type": "boolean" },
+            "legend": { "type": "boolean" }
+          },
+          "required": ["tooltip", "viz", "legend"],
+          "additionalProperties": false
+        }
+      },
       { "path": "unit", "description": "Standard options: Unit", "tier": "default", "schema": { "type": "string" } },
       {
         "path": "min",

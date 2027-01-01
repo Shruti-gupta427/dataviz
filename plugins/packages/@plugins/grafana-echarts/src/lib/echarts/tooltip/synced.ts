@@ -159,6 +159,8 @@ export function buildSyncedSeriesTooltip(prepare: () => SyncedSeriesTooltip): Sy
       rowOptions,
       resolveField,
       formatHeader: () => timeHeader(at.time, timeZone),
+      // Only the cartesian panel on a time axis has this tooltip, as core Time series and Bar chart.
+      valueColorMarks: true,
     });
     last = { key, model: model.rows.length > 0 ? model : null };
     return last.model;

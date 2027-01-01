@@ -111,17 +111,26 @@ export interface TooltipColorScaleContent {
 /** The data links of an exemplar tooltip: the fields of the exemplar frame, at the row of the exemplar. */
 export interface ExemplarTooltipContent {
   sources: TooltipSource[];
+  /**
+   * Set only for a cartesian marker. The tooltip is under the marker, and the pointer can go onto it, as core
+   * Time series `ExemplarMarker`. Core Heatmap leaves this unset, so its tooltip stays at the cursor.
+   */
+  enterable?: boolean;
 }
 
 /**
- * What the tooltip of an annotation marker shows under the time, as core's `AnnotationTooltip`:
- * the title and the text, the tags, and the data links. `title` and `text` are the raw strings of
- * the event; the overlay sanitizes them as HTML.
+ * What the tooltip of an annotation marker shows with the time, as core's `AnnotationTooltip`:
+ * the avatar and the alert state in the header, and the title, the text, the alert text, the tags
+ * and the data links under it. `title` and `text` are the raw strings of the event; the overlay
+ * sanitizes them as HTML.
  */
 export interface AnnotationTooltipContent {
   title?: string;
   text?: string;
   tags: string[];
+  alertState?: string;
+  alertText?: string;
+  avatarUrl?: string;
   /** The fields of the annotation frame with data links, at the row of the event. */
   sources?: TooltipSource[];
   /** Set only for an annotation that Grafana saved: the overlay can then show the edit and delete buttons. */
@@ -205,8 +214,13 @@ export interface TooltipSource {
 export interface TooltipRow {
   /** The plotted value when a chart transforms or aggregates the source field. */
   rawValue?: number | null;
-  /** CSS color for the leading swatch; omitted rows render no swatch. */
+  /** CSS color of the color mark; omitted rows render no mark. */
   color?: string;
+  /**
+   * The color comes from the value of the row, so the mark is a dot after the value, as core. Without it, the mark
+   * is a short line before the label.
+   */
+  colorByValue?: boolean;
   label: string;
   value: string;
   /** Render the row highlighted (e.g. the hovered slice in a pie "All" tooltip). */
@@ -277,6 +291,8 @@ export type TooltipRowOptions = Partial<Pick<VizTooltipOptions, 'sort' | 'hideZe
 
 /** Optional behaviors for `buildTooltipModel`, supplied by the panel option layer. */
 export interface TooltipModelOptions {
+  /** The core panel of the family marks a row with a color from its value by a dot (`valueColorMark`). */
+  valueColorMarks?: boolean;
   /** Multi-mode row shaping (hide zeros / sort); see {@link TooltipRowOptions}. */
   rowOptions?: TooltipRowOptions;
   /**

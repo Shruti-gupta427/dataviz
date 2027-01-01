@@ -111,6 +111,11 @@ export interface ChartContext<T = SeriesType, C = EChartsFieldConfig, V = EChart
   selectedTime?: number | null;
   seriesType: T;
   /**
+   * True when the Renderer draws the panel. Its legend lists every series, so a click there shows a field that an
+   * override of the viz spec hides (`renderer.69`); a chart module that would hide the chart for such a panel keeps it.
+   */
+  isRenderer?: boolean;
+  /**
    * The nested plugin's family. Fixed by the plugin's identity, never a saved option.
    * The timeline chart module reads it to pick status history's Samples mode.
    */
@@ -436,10 +441,6 @@ export interface SettledResizeDimensions {
   plotHeight: number;
 }
 
-export type ResizeOption = (
-  plot: SettledResizeDimensions & Pick<BaseOptionParts, 'isGrafanaLegend'>
-) => EChartBuildOption | undefined;
-
 /** One cell of the chart as a DOM element: its box in pixels of the chart, and what core gives a DOM cell. */
 export interface ChartCell extends RepeaterCell {
   /** The text of the cell for a screen reader. */
@@ -469,6 +470,15 @@ export interface ChartModule {
 
   /** Return a known data problem before the chart mounts, or nothing when the chart can render. */
   getDataIssue?(ctx: ChartContext): ChartDataIssue | undefined;
+
+  /** The sample times that have the x ticks. Nothing for ticks on round times. A pan of the x axis uses them. */
+  getXTickTimes?(ctx: ChartContext): number[] | undefined;
+
+  /**
+   * Return a problem that depends on the panel width, in px. Unlike a data issue, it also applies while a query
+   * loads or has an error, so that the chart does not show again at each refresh.
+   */
+  getSizeIssue?(ctx: ChartContext, panelWidth: number): ChartDataIssue | undefined;
 
   getOutsideDataRange?(ctx: ChartContext): AbsoluteTimeRange | undefined;
 
@@ -505,8 +515,8 @@ export interface ChartModule {
   measureGridWidth?(ctx: ChartContext): boolean;
 
   /**
-   * True when `buildOption` picks the axis ticks from the plot size, and the series do not depend on the axes. A
-   * panel resize then replaces only the axes, so ECharts keeps the data of the series.
+   * True when `buildOption` picks the axis ticks, the grid or the color scale from the plot size, and the series do
+   * not depend on them. A panel resize then updates only these components, so ECharts keeps the data of the series.
    */
   updateAxesOnResize?: boolean | ((ctx: ChartContext) => boolean);
 
@@ -616,6 +626,12 @@ export interface ChartModule {
   getTooltipItemModel?(ctx: ChartContext): ((item: CallbackDataParams) => TooltipModel | undefined) | undefined;
 
   /**
+   * Whether the core panel of the family marks a row with a color from its value by a dot after the value (see
+   * `valueColorMark`). A family with no core equivalent leaves it unset and keeps the line before the label.
+   */
+  hasValueColorMarks?(ctx: ChartContext): boolean;
+
+  /**
    * Labels for the dimensions a multi-value series packs into one item, so the
    * tooltip lists them all instead of just the last. Only families that draw
    * several values per x (candlestick, boxplot) implement this; see
@@ -646,8 +662,6 @@ export interface ChartModule {
   getSyncedTooltip?(ctx: ChartContext): SyncedTooltip | undefined;
 
   getPointerTooltip?(ctx: ChartContext): PointerTooltip | undefined;
-
-  getResizeOption?(ctx: ChartContext): ResizeOption | undefined;
 
   /**
    * The family has no meaningful "All" tooltip, so a persisted

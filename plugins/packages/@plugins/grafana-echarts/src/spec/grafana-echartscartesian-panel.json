@@ -287,6 +287,7 @@
           },
           "additionalProperties": false
         },
+        "actions": { "type": "array", "items": { "type": "object" } },
         "varMappings": { "type": "object", "additionalProperties": { "type": "string" } },
         "unit": { "type": "string" },
         "min": { "type": ["number", "null"] },

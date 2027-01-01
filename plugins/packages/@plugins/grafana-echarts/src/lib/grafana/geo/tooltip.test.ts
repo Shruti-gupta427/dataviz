@@ -1,5 +1,5 @@
 import { createDataFrame, createTheme, FieldType } from '@grafana/data';
-import { getMarkerTooltipRows } from './tooltip';
+import { getFeatureTooltipRows, getMarkerTooltipRows } from './tooltip';
 
 const theme = createTheme();
 
@@ -25,5 +25,29 @@ describe('getMarkerTooltipRows', () => {
       { field: frame.fields[0], rowIndex: 1 },
       { field: frame.fields[1], rowIndex: 1 },
     ]);
+  });
+});
+
+describe('getFeatureTooltipRows', () => {
+  it('gives one row for each property, in the order of the file, with the value text of core', () => {
+    const properties = { name: 'Kansas', density: 35.09, capital: null, flat: false, empty: '' };
+    expect(getFeatureTooltipRows(properties)).toEqual([
+      { label: 'name', value: 'Kansas' },
+      { label: 'density', value: '35.09' },
+      { label: 'capital', value: 'null' },
+      { label: 'flat', value: 'false' },
+      { label: 'empty', value: '' },
+    ]);
+  });
+
+  it('gives an object or an array as JSON text', () => {
+    expect(getFeatureTooltipRows({ tags: ['a', 'b'], size: { toString: 1 } })).toEqual([
+      { label: 'tags', value: '["a","b"]' },
+      { label: 'size', value: '{"toString":1}' },
+    ]);
+  });
+
+  it('gives no row for a property named geometry, as core', () => {
+    expect(getFeatureTooltipRows({ geometry: 'flat', name: 'Kansas' })).toEqual([{ label: 'name', value: 'Kansas' }]);
   });
 });

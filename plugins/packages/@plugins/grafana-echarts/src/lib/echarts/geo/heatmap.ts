@@ -74,6 +74,9 @@ export function buildHeatmapLayer(layer: GeoHeatmap, seriesIndex: number, z: num
       z,
       pointSize: layer.radius,
       blurSize: layer.blur,
+      // ECharts scales the alpha of each pixel to this value after it picks the gradient color, so it is the
+      // opacity of the full layer. https://echarts.apache.org/en/option.html#series-heatmap.maxOpacity
+      maxOpacity: layer.opacity,
       data: layer.points.map((p) => [p.lonLat[0], p.lonLat[1], p.weight]),
     },
     // An ECharts heatmap needs a visual map for its gradient. The weight is from 0 to 1. It is not shown.

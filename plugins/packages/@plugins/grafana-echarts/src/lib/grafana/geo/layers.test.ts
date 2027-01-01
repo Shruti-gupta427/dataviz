@@ -5,6 +5,7 @@ import {
   deleteLayer,
   getLayerEditorFrames,
   getLayerFrames,
+  getLayerOpacity,
   getNextLayerName,
   isLayerNameFree,
   moveLayer,
@@ -88,5 +89,20 @@ describe('geo layers', () => {
     const a = createDataFrame({ refId: 'A', fields: [] });
     const filterData = { id: FrameMatcherID.byRefId, options: 'C' };
     expect(getLayerFrames([a], { filterData }, ['A'])).toEqual([a]);
+  });
+});
+
+describe('getLayerOpacity', () => {
+  it.each([
+    [undefined, 1],
+    [null, 1],
+    [0, 0],
+    [0.3, 0.3],
+    [2, 1],
+    [-1, 0],
+    ['0.5', 1],
+  ])('gives %p the opacity %p', (opacity, expected) => {
+    // A layer of a viz spec is not checked, so it can have any value.
+    expect(getLayerOpacity({ opacity: opacity as number })).toBe(expected);
   });
 });

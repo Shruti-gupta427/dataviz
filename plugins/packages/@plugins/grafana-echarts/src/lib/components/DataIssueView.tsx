@@ -18,7 +18,11 @@ export const DataIssueView = (props: PanelDataErrorViewProps & { message: string
   // The view shows the message that the signal gives (#252).
   // Each error view sets `data-viz-state` to `error` (AGENTS.md).
   return (
-    <div data-viz-state="error" style={{ width: '100%', height: '100%' }}>
+    <div
+      data-viz-state="error"
+      // A message can have more than one line, as the message of core for too many points.
+      style={{ width: '100%', height: '100%', whiteSpace: 'pre-line' }}
+    >
       {renderErrorView(props)}
     </div>
   );

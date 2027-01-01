@@ -44,6 +44,8 @@ export interface TouchTime {
   onChangeTimeRange: (timeRange: AbsoluteTimeRange) => void;
   timeZone: string;
   plotWidth: number;
+  /** The sample times that have the ticks (`ChartModule.getXTickTimes`). */
+  tickTimes?: number[];
   /** The host's zoom out (`TimeZoomOutContext`) for a double tap with nothing to undo. `null`: no zoom out. */
   zoomOut?: (() => void) | null;
   /** The pan of a host (`TimeDragContext`). The pan and the pinch stop at the ends of `host.bounds`. */
@@ -96,7 +98,7 @@ export function useTouchGestures(
   useEffect(() => {
     if (chart && time && awaitsHost.current) {
       awaitsHost.current = false;
-      showAxisRange(chart, time.range, time.timeZone, time.plotWidth);
+      showAxisRange(chart, time.range, time.timeZone, time.plotWidth, time.tickTimes);
     }
   });
   // A touch gives no `globalout`, so the crosshair of a touch pin stays when the pin goes (a touch outside the
@@ -174,7 +176,7 @@ export function useTouchGestures(
     // A pan and a pinch show the range on a picture of the chart, so the chart does not draw again on each move.
     let preview: RangePreview | null | undefined;
     const showPreview = (t: TouchTime, range: AbsoluteTimeRange) => {
-      preview ??= startRangePreview(chart, t.range, t.timeZone, t.plotWidth, latest.current.labelBand);
+      preview ??= startRangePreview(chart, t.range, t.timeZone, t.plotWidth, latest.current.labelBand, t.tickTimes);
       preview?.show(range);
     };
     const endPreview = () => {
@@ -183,7 +185,7 @@ export function useTouchGestures(
     };
     /** The release of a pan or a pinch: the x axis shows the range until the dashboard has the data. */
     const commitRange = (t: TouchTime, range: AbsoluteTimeRange) => {
-      showAxisRange(chart, range, t.timeZone, t.plotWidth);
+      showAxisRange(chart, range, t.timeZone, t.plotWidth, t.tickTimes);
       changeRange(range);
     };
     const valueAt = (axis: { xAxisIndex: number } | { yAxisIndex: number }, px: number): number | null => {

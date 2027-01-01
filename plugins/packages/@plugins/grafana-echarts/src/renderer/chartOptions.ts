@@ -332,6 +332,8 @@ export const CORE: Record<string, { options: string[]; fieldConfig: string[] }> 
     ],
     fieldConfig: [],
   },
+  // `custom.hideFrom` has no item, although core Geomap has it: `@grafana/schema` has no field config type of
+  // Geomap, so the check of `delivery.27` cannot read it.
   geomap: { options: ['view', 'controls.showZoom', 'controls.mouseWheelZoom', 'tooltip.mode'], fieldConfig: [] },
   'state-timeline': {
     options: ['mergeValues', 'showValue', 'alignValue', 'rowHeight', 'perPage', ...LEGEND, ...TOOLTIP],

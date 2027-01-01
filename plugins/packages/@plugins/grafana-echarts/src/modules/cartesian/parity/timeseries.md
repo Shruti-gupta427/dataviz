@@ -25,6 +25,7 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------ |
 | Tooltip: mode (Single/All/Hidden)                  | `tooltip.mode`                                                                                         | Supported    |
 | Tooltip: hover sort, hide zeros, max width         | `tooltip.sort`, `tooltip.hideZeros`, `tooltip.maxWidth` (React `VizTooltip`)                           | Supported    |
+| Tooltip: color mark                                | A color scheme by value gives a dot after the value, and other schemes a line before the name          | Supported    |
 | Dashboard Graph tooltip: crosshair, tooltip        | Hover time on the panel event bus, both ways. A synced tooltip has the All rows. See "Notes / gaps"    | Partial      |
 | Dashboard Graph tooltip: hovered series            | Series name on the panel event bus, both ways. See "Notes / gaps"                                      | ECharts-only |
 | Legend: visibility, mode, placement, width, values | Grafana legend via `addLegendOptions`                                                                  | Supported    |
@@ -67,6 +68,8 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 Connect null values follows core `nullToUndefThreshold`. A threshold leaves the connected null rows out of the
 ECharts series data, and the tooltip maps each point back to its frame row. The frame values do not change. On a
 category axis, a threshold is not supported: the line breaks at each null, and the panel shows a warning notice.
+The transformation "Join by field" leaves an `undefined` cell where a series has no row. As core, the line connects over
+these cells and breaks only at a null.
 Dashboard: [cartesian-span-nulls.json](../../../../provisioning/dashboards/cartesian/cartesian-span-nulls.json)
 (ECharts and core pairs). Tests: `span-nulls.canvas.test.tsx`, `span-nulls.integration.test.tsx`, `spanNulls.test.ts`.
 
@@ -300,11 +303,17 @@ byValue + bySeries).
   series, so they are not in the legend or in the All tooltip rows. The panel sets
   `setDataSupport({ annotations: true })`, as core does. Without it, a Scenes dashboard removes
   `data.annotations` (tested on Grafana 13.1.0). Differences from core:
-  - The tooltip does not show the state of an alert (for example `ALERTING`), the alert text
-    (the error or the matched values), or the avatar of the author (#135).
   - The tooltip has no actions (#590).
   - The markers are on the canvas, so the keyboard does not reach them. In core, a marker is a
     button, and keyboard focus on it opens the tooltip.
+
+  The header of the tooltip has the state of an alert, for example `ALERTING`, before the time. An
+  alert is an event with an `alertId` or an `alertUID`. Under the text is the alert text: the error
+  or the matched values. One annotation with an alert text has no title, and an annotation of a
+  cluster has the two, as core. An event with a `login` and an `avatarUrl` has the avatar of the
+  author in the header. Grafana does not give the panel the `avatarUrl` of an annotation that it
+  saved, so this panel and core show no avatar for it (tested on Grafana 13.4.0). The standalone
+  renderer shows no avatar, because it makes no network request.
 
   Tests: [canvas baseline](../../../lib/components/annotation-markers.canvas.test.tsx),
   [integration](../../../lib/components/annotation-markers.integration.test.tsx).
@@ -314,7 +323,9 @@ byValue + bySeries).
   exemplar of each query, on the first y-axis. A marker has the color of the first series of its query with its
   labels, else of the first series of its query. When the legend hides a series of the query, only the exemplars
   with the labels of a drawn series show. A value out of the y range is at the edge of the plot, and the y-axis does not change. A hover on a marker shows
-  the fields of the exemplar and its data links in each tooltip mode, also Hidden, and a click pins the tooltip.
+  the fields of the exemplar and its data links in each tooltip mode, also Hidden. The tooltip is under the marker,
+  and it stays open while the pointer is on it, so the pointer can reach a link. A field with no value has no row,
+  unless it has a No value text. A click pins the tooltip.
   A number x-axis and a category x-axis draw none. Differences from core:
   - The center of the diamond is at the value. In core, the top of the diamond is at the value.
   - Core reads each annotation frame with the fields `Time` and `Value`. This panel reads the frames named `exemplar`.
@@ -391,7 +402,7 @@ byValue + bySeries).
   the first start to the latest end, in the color of the first annotation. Its tooltip is as
   core `AnnotationTooltipCluster` in Grafana 13.3. The header has the time range, and the
   number of annotations at its right. Under it, each annotation has its own header (its
-  number, its time, and its "Edit" and "Delete" buttons) and its title, text and tags. The
+  number, avatar, alert state, time, "Edit" and "Delete" buttons), title, text, alert text and tags. The
   first annotation and each second one after it have a zebra background. The list scrolls
   when it is higher than 260 px. The 24 px are pixels of the plot without its axes, as core. The
   chart reads the plot width after each draw, so the first draw uses the chart width, and a

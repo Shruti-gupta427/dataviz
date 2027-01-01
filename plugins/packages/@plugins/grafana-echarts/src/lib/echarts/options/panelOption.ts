@@ -5,13 +5,14 @@ import { type ECBasicOption } from 'echarts/types/dist/shared';
 import { partToWholeSeriesTypes } from 'editor/pie';
 import { panelTypeToAxis } from 'lib/echarts/axes/converters';
 import {
+  isGeoSeriesType,
   isHierarchySeriesType,
   isMultivariateSeriesType,
   isNumberXScatter,
   isRelationsSeriesType,
 } from 'lib/echarts/charts/narrowing';
 import { resolveChartModule } from 'lib/echarts/charts/registry';
-import { type BaseOptionParts, type ChartContext, type ChartModule, type ResizeOption } from 'lib/echarts/charts/types';
+import { type BaseOptionParts, type ChartContext, type ChartModule } from 'lib/echarts/charts/types';
 import { framesHaveTimeField } from 'lib/echarts/converters/frames';
 import { isHistogramPanel } from 'lib/echarts/converters/histogram';
 import { applyEditorModeDefaults } from 'lib/echarts/options/editorMode';
@@ -142,14 +143,6 @@ export function buildPanelPointerTooltip(rawCtx: ChartContext): PointerTooltip |
   return chartModule.getPointerTooltip(resolvePanelContext(rawCtx, NOOP_TOOLTIP_SINK));
 }
 
-export function buildPanelResizeOption(rawCtx: ChartContext): ResizeOption | undefined {
-  const chartModule = resolveChartModule(rawCtx.seriesType);
-  if (!chartModule?.getResizeOption) {
-    return undefined;
-  }
-  return chartModule.getResizeOption(resolvePanelContext(rawCtx, NOOP_TOOLTIP_SINK));
-}
-
 function resolvePanelContext(rawCtx: ChartContext, sink: TooltipSink): ChartContext {
   // Normalize options by editor mode for every family (before both the series
   // build and the `animation` read of `buildPanelChartOption`) so Default mode renders the plain
@@ -189,7 +182,10 @@ function resolvePanelContext(rawCtx: ChartContext, sink: TooltipSink): ChartCont
   //   bucket size, as core. The histogram hides the bars of the field (see `buildHistogramOption`).
   // - **boxplot**, because its legend rows are frames, so the override names no field. The strip then removes
   //   the fields of every frame. The boxplot drops hidden series in `buildMultiValueOption`.
+  // - **geo**, because core Geomap does not read `hideFrom.viz`: a hidden field still gives the position, the color
+  //   and the size of the markers.
   const hidesItsOwnMarks =
+    isGeoSeriesType(rawCtx.seriesType) ||
     rawCtx.seriesType === 'boxplot' ||
     partToWholeSeriesTypes.includes(rawCtx.seriesType) ||
     isRelationsSeriesType(rawCtx.seriesType) ||

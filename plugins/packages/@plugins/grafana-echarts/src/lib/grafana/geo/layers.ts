@@ -43,6 +43,14 @@ export const resolveLayers = (layers: MapLayerOptions[] | undefined): MapLayerOp
         }
   ) ?? [newMarkersLayer('Layer 1')];
 
+/**
+ * The opacity of a full layer, from 0 to 1. Core sets `layer.opacity` on the OpenLayers layer (`initLayer`), and an
+ * unset value keeps 1. It applies together with the opacity of the style. A layer of a viz spec is not checked, so a
+ * value that is not a number also gives 1.
+ */
+export const getLayerOpacity = ({ opacity }: Partial<MapLayerOptions>): number =>
+  typeof opacity === 'number' ? Math.min(1, Math.max(0, opacity)) : 1;
+
 /** The next free name `Layer <n>`. Core starts `n` at the count of layers plus the basemap. */
 export function getNextLayerName(layers: MapLayerOptions[]): string {
   const names = new Set(layers.map((l) => l.name));

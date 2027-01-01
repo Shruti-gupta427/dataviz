@@ -76,6 +76,7 @@ name, the field of the first frame is used. The panel draws one candle series.
 | Volume field picker                       | `fields.volume` (saved, not drawn)                                 | Partial       |
 | Additional fields (ignore / include)      | none                                                               | Not supported |
 | Tooltip: mode                             | `tooltip.mode`                                                     | Supported     |
+| Tooltip: color mark                       | Color by value: a dot after the value. Else a line before the name | Supported     |
 | Legend                                    | Grafana legend via `addLegendOptions`                              | Supported     |
 | Annotations: points and regions           | `data.annotations` at the nearest candle                           | Partial       |
 | Annotations: Hide lines and areas         | `options.annotations` lines and bands                              | Supported     |

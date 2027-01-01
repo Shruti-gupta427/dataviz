@@ -20,6 +20,7 @@ interface Crosshair {
   x: number;
   y: number;
   radius: number;
+  opacity: number;
 }
 
 /** The core `crosshairColor` of the route layer. */
@@ -47,14 +48,14 @@ export const GeoRouteCrosshair: React.FC<Props> = ({ tracks, chart }) => {
       return;
     }
     // The route points of the hover time, in degrees.
-    let points: Array<{ lonLat: LonLat; radius: number }> = [];
+    let points: Array<{ lonLat: LonLat; radius: number; opacity: number }> = [];
     const draw = () => {
       if (chart.isDisposed()) {
         return;
       }
-      const crosshairs = points.flatMap(({ lonLat, radius }) => {
+      const crosshairs = points.flatMap(({ lonLat, radius, opacity }) => {
         const px = chart.convertToPixel({ geoIndex: 0 }, lonLat);
-        return px ? [{ x: px[0], y: px[1], radius }] : [];
+        return px ? [{ x: px[0], y: px[1], radius, opacity }] : [];
       });
       setHover({ tracks, chart, crosshairs });
     };
@@ -62,7 +63,7 @@ export const GeoRouteCrosshair: React.FC<Props> = ({ tracks, chart }) => {
       hover: ({ time }) => {
         points = tracks.flatMap((track) => {
           const lonLat = getTrackPosition(track, time);
-          return lonLat ? [{ lonLat, radius: track.radius }] : [];
+          return lonLat ? [{ lonLat, radius: track.radius, opacity: track.opacity }] : [];
         });
         draw();
       },
@@ -93,13 +94,13 @@ export const GeoRouteCrosshair: React.FC<Props> = ({ tracks, chart }) => {
   }
   return (
     <div className={styles.wrapper} data-testid="geo-route-crosshair">
-      {crosshairs.map(({ x, y, radius }, i) => (
+      {crosshairs.map(({ x, y, radius, opacity }, i) => (
         <React.Fragment key={i}>
-          <div className={styles.horizontal} style={{ top: y }} />
-          <div className={styles.vertical} style={{ left: x }} />
+          <div className={styles.horizontal} style={{ top: y, opacity }} />
+          <div className={styles.vertical} style={{ left: x, opacity }} />
           <div
             className={styles.circle}
-            style={{ left: x - radius, top: y - radius, width: radius * 2, height: radius * 2 }}
+            style={{ left: x - radius, top: y - radius, width: radius * 2, height: radius * 2, opacity }}
           />
         </React.Fragment>
       ))}

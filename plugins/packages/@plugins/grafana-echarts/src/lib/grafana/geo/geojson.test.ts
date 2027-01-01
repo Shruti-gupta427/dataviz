@@ -74,7 +74,7 @@ describe('GeoJSON layer styles', () => {
 
   it('draws no feature for a file that is not loaded, and skips the other layer types', () => {
     expect(getGeoJsonLayers([layer({ src: 'missing.geojson' }), { type: 'markers', name: 'm' }], theme)).toEqual([
-      { features: [], layerIndex: 0 },
+      { features: [], name: 'g', tooltip: true, layerIndex: 0, opacity: 1 },
     ]);
   });
 
@@ -125,5 +125,36 @@ describe('GeoJSON point styles', () => {
       },
     ];
     expect(point({}, rules)).toMatchObject({ text: { value: 'hi' } });
+  });
+});
+
+describe('a point with marker properties and a text from a property', () => {
+  setGeoJsonSource('rome.geojson', {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [12.5, 41.9] },
+        properties: { name: 'Rome', 'marker-color': '#ffcc00' },
+      },
+    ],
+  });
+
+  it('keeps the color, symbol, rotation and label of its style, as core', () => {
+    const style = {
+      color: { fixed: 'orange' },
+      symbol: { mode: 'fixed', fixed: 'img/icons/marker/triangle.svg' },
+      rotation: { fixed: 45 },
+      text: { mode: 'field', field: 'name' },
+    };
+    const [{ features }] = getGeoJsonLayers(
+      [{ type: 'geojson', name: 'g', config: { src: 'rome.geojson', style } } as MapLayerOptions],
+      theme
+    );
+
+    expect(features[0].style).toMatchObject({
+      color: theme.visualization.getColorByName('orange'),
+      point: { symbol: style.symbol.fixed, rotation: 45, text: { value: 'Rome' } },
+    });
   });
 });

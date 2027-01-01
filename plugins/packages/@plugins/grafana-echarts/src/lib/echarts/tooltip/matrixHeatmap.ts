@@ -35,6 +35,7 @@ export function buildMatrixHeatmapTooltipModel(
         // Swatch = the cell's colour-scale colour; see the binned heatmap for why.
         {
           color: typeof param?.color === 'string' ? param.color : undefined,
+          colorByValue: true,
           label: 'Value',
           value: formatEChartsValue(value, ctx.formatValue),
           source,

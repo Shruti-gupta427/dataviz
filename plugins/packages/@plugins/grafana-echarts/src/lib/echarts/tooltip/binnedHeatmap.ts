@@ -108,6 +108,7 @@ function binnedHeatmapTooltip(data: BinnedHeatmapData, ctx: BinnedHeatmapTooltip
         const bucket = bucketRow(other.yStart, other.yEnd);
         return {
           color: other === cell ? color : ctx.colorOf?.(other.value ?? NaN),
+          colorByValue: true,
           label: `${bucket.label} ${bucket.value}`.trim(),
           value: formatEChartsValue(other.value, ctx.formatValue),
           rawValue: other.value,
@@ -155,6 +156,7 @@ function binnedHeatmapTooltip(data: BinnedHeatmapData, ctx: BinnedHeatmapTooltip
     const cellRows: TooltipRow[] = [
       {
         color,
+        colorByValue: true,
         label: data.valueName,
         value: formatEChartsValue(value, ctx.formatValue),
         rawValue: typeof value === 'number' ? value : null,

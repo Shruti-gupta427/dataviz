@@ -206,6 +206,25 @@ describe('saved options', () => {
   });
 });
 
+describe('the field options', () => {
+  const errors = (id: string, defaults: object) => specErrors(id, { type: id, fieldConfig: { defaults } });
+
+  it.each(PANELS)('the spec of $manifest.id rejects an unknown custom field option', ({ manifest: { id } }) => {
+    expect(errors(id, { custom: {} })).toEqual([]);
+    expect(errors(id, { custom: { unknownOption: 2 } })).toEqual(['/fieldConfig/defaults/custom additionalProperties']);
+  });
+
+  it.each(PANELS)(
+    'the spec of $manifest.id accepts actions, unless the panel turns them off',
+    ({ manifest: { id } }) => {
+      const actions = [{ type: 'fetch', title: 'Restart', fetch: { method: 'POST', url: 'https://example.com' } }];
+      expect(errors(id, { actions })).toEqual(
+        id === 'grafana-relations-panel' ? ['/fieldConfig/defaults additionalProperties'] : []
+      );
+    }
+  );
+});
+
 // The parts that each spec has.
 describe('the spec of the stat panel', () => {
   it.each([

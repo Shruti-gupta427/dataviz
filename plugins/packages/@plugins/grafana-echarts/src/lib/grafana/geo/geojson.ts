@@ -6,12 +6,13 @@ import { ComparisonOperation, type MapLayerOptions } from '@grafana/schema';
 import {
   DEFAULT_MARKER_STYLE,
   getMarkerLayerStyle,
+  styleUsesText,
   type MarkerLayerStyle,
   type MarkerStyleConfig,
   type SymbolAlign,
 } from './dimensions';
 import { COUNTRIES_GEOJSON_SRC, type GeoJsonGeometry, getGeoJsonSource } from './geojsonSource';
-import { GEOJSON_LAYER_TYPE, resolveLayers } from './layers';
+import { GEOJSON_LAYER_TYPE, getLayerOpacity, resolveLayers } from './layers';
 
 /** The fixed style values that the GeoJSON layer reads (core `StyleEditor` with `simpleFixedValues`). */
 export interface GeoJsonStyleConfig extends Pick<
@@ -78,13 +79,21 @@ export interface GeoFeatureStyle {
 export interface GeoFeatureShape {
   geometry: GeoJsonGeometry;
   style: GeoFeatureStyle;
+  /** The `properties` of the file, for the tooltip. `{}` for a feature with none. */
+  properties: Record<string, unknown>;
 }
 
 /** The features of one GeoJSON layer. */
 export interface GeoJsonLayerShapes {
   features: GeoFeatureShape[];
+  /** The layer name, the header of the tooltip. */
+  name: string;
+  /** The layer shows a tooltip: core layer option `tooltip`, true when unset. */
+  tooltip: boolean;
   /** The index of the layer in the core layer list. A later layer draws on top. */
   layerIndex: number;
+  /** The opacity of the full layer (`getLayerOpacity`). */
+  opacity: number;
 }
 
 /** The core property names of a feature style (`GeoJSONPolyStyles`, `GeoJSONLineStyles`, `GeoJSONPointStyles`). */
@@ -156,7 +165,11 @@ function getPointStyle(
   props: Record<string, unknown>,
   theme: GrafanaTheme2
 ): GeoPointStyle | undefined {
-  const { symbol, showSymbol, symbolAlign, text } = getMarkerLayerStyle(cfg, theme);
+  // The markers layer reads only these parts of the style in the same way.
+  const { symbol, showSymbol, symbolAlign, text } = getMarkerLayerStyle(
+    { symbol: cfg?.symbol, symbolAlign: cfg?.symbolAlign, text: cfg?.text, textConfig: cfg?.textConfig },
+    theme
+  );
   // In field mode the text is read from the feature's own property.
   const raw = cfg?.text?.mode === 'field' ? props[cfg.text.field ?? ''] : cfg?.text?.fixed;
   const value = text && raw != null ? `${raw}` : '';
@@ -212,7 +225,10 @@ function getFeatureStyle(
   if (kind === 'line' && has(LINE_PROPS)) {
     return toStyle({ ...values, color: str('stroke', values.color), lineWidth: num('stroke-width', values.lineWidth) });
   }
-  if (kind === 'point' && has(POINT_PROPS)) {
+  // A text from a feature property makes the style dynamic. Core applies that style and skips the `marker-*`
+  // properties of the point.
+  const hasFieldText = styleUsesText(values.config?.text) && Boolean(values.config?.text?.field);
+  if (kind === 'point' && has(POINT_PROPS) && !hasFieldText) {
     // Core gives only the color and the size here, so the fill has the `getFillColor` default alpha 0.8 and the
     // line width is 1.
     return toStyle({
@@ -244,10 +260,21 @@ function getGeoJsonShapes(
   const features: GeoFeatureShape[] = [];
   for (const f of data?.features ?? []) {
     if (f.geometry) {
-      features.push({ geometry: f.geometry, style: getFeatureStyle(f.geometry, f.properties ?? {}, checks, theme) });
+      const properties = f.properties ?? {};
+      features.push({
+        geometry: f.geometry,
+        properties,
+        style: getFeatureStyle(f.geometry, properties, checks, theme),
+      });
     }
   }
-  return { features, layerIndex };
+  return {
+    features,
+    name: layer.name ?? '',
+    tooltip: layer.tooltip !== false,
+    layerIndex,
+    opacity: getLayerOpacity(layer),
+  };
 }
 
 /** The features of each `geojson` layer, in the layer order. The layer reads no query data, as core. */

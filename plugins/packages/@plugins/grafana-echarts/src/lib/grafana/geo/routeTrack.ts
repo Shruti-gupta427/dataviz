@@ -10,6 +10,8 @@ export interface RouteTrack {
   positions: Array<LonLat | undefined>;
   /** The radius of the crosshair circle in px: core `(lineWidth || 6) + 3`. */
   radius: number;
+  /** The opacity of the layer. Core has the crosshair in the layer group of the route, so it takes it too. */
+  opacity: number;
 }
 
 /**

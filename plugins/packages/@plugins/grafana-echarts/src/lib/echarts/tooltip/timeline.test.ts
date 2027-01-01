@@ -9,7 +9,10 @@ import {
   type TimelineItem,
 } from './timeline';
 
-const field = toDataFrame({ fields: [{ name: 'state', type: FieldType.string, values: ['OK'] }] }).fields[0];
+// A color of the series, so the rows have no dot: a field with no color mode reads as From thresholds.
+const field = toDataFrame({
+  fields: [{ name: 'state', type: FieldType.string, values: ['OK'], config: { color: { mode: 'palette-classic' } } }],
+}).fields[0];
 const items: TimelineItem[] = [
   {
     laneIndex: 0,

@@ -57,13 +57,13 @@ const UNSET_LAYER_VALUES: OptionObject = {
 };
 
 /** The unset values of a heatmap layer: the core `defaultOptions` of the heatmap layer. */
-const UNSET_HEATMAP_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_HEATMAP_CONFIG };
+const UNSET_HEATMAP_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_HEATMAP_CONFIG, opacity: 1 };
 
 /** The unset values of a GeoJSON layer: the core `defaultOptions` of the GeoJSON layer. */
-const UNSET_GEOJSON_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_GEOJSON_CONFIG };
+const UNSET_GEOJSON_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_GEOJSON_CONFIG, opacity: 1 };
 
 /** The unset values of a route layer: the core `defaultOptions` of the route layer. */
-const UNSET_ROUTE_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_ROUTE_CONFIG };
+const UNSET_ROUTE_VALUES: OptionObject = { ...UNSET_LAYER_VALUES, config: DEFAULT_ROUTE_CONFIG, opacity: 1 };
 
 /** The unset values of each layer type that is not a markers layer. */
 const UNSET_VALUES_BY_TYPE: Record<string, OptionObject> = {
@@ -107,7 +107,17 @@ function layerValues(layers: MapLayerOptions[], index: number) {
     },
     onChange: (path, value) => {
       // A new type gets the default config of that type, as core `layerEditor`.
-      const next = setOption(path === 'type' ? { ...layerObject, config: {} } : layerObject, path.split('.'), value);
+      let next = setOption(path === 'type' ? { ...layerObject, config: {} } : layerObject, path.split('.'), value);
+      // This panel adds markers layers only, so a new heatmap, route or GeoJSON layer starts as one. It gets the
+      // opacity of a new core layer of these types (`addlayer` in `actions.ts`). A saved opacity stays.
+      if (
+        path === 'type' &&
+        layer.type === MARKERS_LAYER_TYPE &&
+        value !== MARKERS_LAYER_TYPE &&
+        layer.opacity == null
+      ) {
+        next = { ...next, opacity: DEFAULT_MARKER_STYLE.opacity };
+      }
       if (isMapLayer(next)) {
         parent.onChange('layers', replaceLayer(layers, index, next));
       }
@@ -272,7 +282,11 @@ export function addGeoLayerOptions(
         } else if (!isGeoJson) {
           addHeatmapFields(layerBuilder);
         }
-        // Core adds this switch after the options of each layer type (`layerEditor.tsx`).
+        // Core adds the opacity and the tooltip switch after the options of each layer type (`layerEditor.tsx`).
+        // Its markers layer has no opacity slider (`hideOpacity`).
+        if (!isMarkers) {
+          layerBuilder.addSliderInput({ path: 'opacity', name: 'Opacity', settings: { min: 0, max: 1, step: 0.1 } });
+        }
         layerBuilder.addBooleanSwitch({
           path: 'tooltip',
           name: 'Display tooltip',

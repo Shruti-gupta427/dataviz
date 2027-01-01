@@ -44,8 +44,10 @@ function format(ms: number, fmt: string, timeZone: string): string {
  * ECharts places ticks at browser-local midnight, which is not midnight in another
  * timeZone (for example 04:00 in UTC). Core Grafana also picks the format from the tick
  * increment, not from the tick hour.
+ *
+ * Ticks on sample times are rarely at midnight, so on the day scale each of them shows the date and the time, as core.
  */
-function pickTickFormatter(spanMs: number, timeZone: string): (ms: number) => string {
+function pickTickFormatter(spanMs: number, timeZone: string, onSamples: boolean): (ms: number) => string {
   const { interval } = systemDateFormats;
 
   if (spanMs < SECOND) {
@@ -59,6 +61,9 @@ function pickTickFormatter(spanMs: number, timeZone: string): (ms: number) => st
   }
   if (spanMs >= WEEK && spanMs < YEAR) {
     return (ms) => format(ms, interval.day, timeZone);
+  }
+  if (spanMs < YEAR && onSamples) {
+    return (ms) => format(ms, interval.hour, timeZone);
   }
   if (spanMs < YEAR) {
     // Day scale: date on midnight ticks, time on intraday ticks.
@@ -78,8 +83,13 @@ function pickTickFormatter(spanMs: number, timeZone: string): (ms: number) => st
  * axis, whose labels are ISO timestamps). Non-time strings (e.g. a categorical
  * boxplot label) fail to parse and pass through unchanged.
  */
-export function getTimeAxisLabelFormatter(timeRange: TimeRange, timeZone: string): (value: number | string) => string {
-  const formatTick = pickTickFormatter(timeRange.to.valueOf() - timeRange.from.valueOf(), timeZone);
+export function getTimeAxisLabelFormatter(
+  timeRange: TimeRange,
+  timeZone: string,
+  /** True for ticks on sample times, which can be at any time of the day. */
+  onSamples = false
+): (value: number | string) => string {
+  const formatTick = pickTickFormatter(timeRange.to.valueOf() - timeRange.from.valueOf(), timeZone, onSamples);
 
   return (value) => {
     const ms = typeof value === 'number' ? value : Date.parse(value);
@@ -95,7 +105,12 @@ export function getTimeAxisLabelFormatter(timeRange: TimeRange, timeZone: string
  * two ends, as core samples one formatted value in `calculateSpace`.
  * https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/uPlot/config/UPlotAxisBuilder.ts
  */
-export function getTimeAxisLabelWidth(timeRange: TimeRange, timeZone: string, fontSize: number): number {
-  const formatter = getTimeAxisLabelFormatter(timeRange, timeZone);
+export function getTimeAxisLabelWidth(
+  timeRange: TimeRange,
+  timeZone: string,
+  fontSize: number,
+  onSamples = false
+): number {
+  const formatter = getTimeAxisLabelFormatter(timeRange, timeZone, onSamples);
   return measureTimeAxisLabelWidth([formatter(timeRange.from.valueOf()), formatter(timeRange.to.valueOf())], fontSize);
 }

@@ -23,12 +23,14 @@ import {
   StackingMode,
   VizOrientation,
 } from '@grafana/schema';
+import { SeriesVisibilityChangeMode } from '@grafana/ui';
 import { type CartesianSingleValueSeriesType } from 'editor/types';
 import { type CallbackDataParams } from 'echarts/types/dist/shared';
 import { toSymlog } from 'lib/echarts/axes/symlog';
 import { cartesianChartModule } from 'lib/echarts/charts/cartesian';
 import { type ChartContext } from 'lib/echarts/charts/types';
 import { getBarBandCount, getNumberSpan, getTimeBandCount } from 'lib/echarts/converters/timeSeries';
+import { toggleSeriesVisibilityConfig } from 'lib/grafana/fields/seriesConfig';
 import { ANNOTATION_MARKER_SERIES_ID } from 'lib/echarts/options/annotationMarkers';
 import { listedLegendItems } from 'lib/echarts/options/legendItems';
 import { OUTER_BOUNDS_GRID } from 'lib/echarts/grid/grid';
@@ -1169,5 +1171,86 @@ describe('cartesian scatter: tooltip of a point on the number x axis (#1067)', (
     const single = cartesianChartModule.singleTooltipOnly as (ctx: ChartContext) => boolean;
     expect(single(context([xyFrame()], {}, 'scatter'))).toBe(true);
     expect(single(context([xyFrame()], {}, 'line'))).toBe(false);
+  });
+});
+
+describe('cartesian: every value field hidden (issue #1259)', () => {
+  const valuesFrame = () =>
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000, 3000] },
+        { name: 'A', type: FieldType.number, values: [1, 2, 3] },
+        { name: 'B', type: FieldType.number, values: [4, 5, 6] },
+      ],
+    });
+  const scatterFrame = () =>
+    toDataFrame({
+      fields: [
+        { name: 'x', type: FieldType.number, values: [1, 2, 3] },
+        { name: 'y', type: FieldType.number, values: [10, 20, 30] },
+        { name: 'z', type: FieldType.number, values: [7, 8, 9] },
+      ],
+    });
+  const hiddenInArea = (...names: string[]): FieldConfigSource => ({
+    defaults: {},
+    overrides: names.map((name) => ({
+      matcher: { id: FieldMatcherID.byName, options: name },
+      properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } }],
+    })),
+  });
+  const hiddenByLegend = (seriesNames: string[]): FieldConfigSource =>
+    toggleSeriesVisibilityConfig(
+      { defaults: {}, overrides: [] },
+      [],
+      SeriesVisibilityChangeMode.SetExactly,
+      seriesNames
+    );
+
+  it('keeps a time series when a Hide in area override hides every value field, as core Time series', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenInArea('A', 'B') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('keeps the chart when only some value fields are hidden', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenInArea('A') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives no issue when the legend hides every value field, so a click can show them again', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenByLegend(['A', 'B']) };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives No data for a scatter whose Y fields a Hide in area override hides, as core XY chart', () => {
+    const ctx = { ...context([scatterFrame()], {}, 'scatter'), fieldConfig: hiddenInArea('y', 'z') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toEqual({ reason: 'all-values-hidden', message: 'No data' });
+  });
+
+  it('keeps the chart in the Renderer, whose legend shows a field the viz spec hides', () => {
+    const ctx = {
+      ...context([scatterFrame()], {}, 'scatter'),
+      fieldConfig: hiddenInArea('y', 'z'),
+      isRenderer: true,
+    };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives no issue for a scatter whose Y fields the legend hides, so the legend stays', () => {
+    const ctx = { ...context([scatterFrame()], {}, 'scatter'), fieldConfig: hiddenByLegend(['x', 'y', 'z']) };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+});
+
+describe('cartesian: joined frame with undefined cells', () => {
+  // The line leaves the cells out, so its second point is not the second row (#1264).
+  it('gives the tooltip the frame row of a point', () => {
+    const frame = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+        { name: 'A', type: FieldType.number, values: [10, undefined, 30] },
+      ],
+    });
+    const resolve = cartesianChartModule.getTooltipFieldResolver?.(context([frame], {}, 'line'));
+    expect(resolve?.({ seriesIndex: 0, dataIndex: 1 } as CallbackDataParams)?.rowIndex).toBe(2);
   });
 });

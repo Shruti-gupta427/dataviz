@@ -41,6 +41,7 @@ export const PanelContent: React.FC<Props> = ({
   replaceVariables,
   id,
   title,
+  isRenderer,
   relationsViewRef,
   heatmapRangeRef,
 }) => {
@@ -113,6 +114,7 @@ export const PanelContent: React.FC<Props> = ({
       formatValue,
       fieldConfig,
       replaceVariables,
+      isRenderer,
     }),
     [
       pagination.frames,
@@ -129,6 +131,7 @@ export const PanelContent: React.FC<Props> = ({
       formatValue,
       fieldConfig,
       replaceVariables,
+      isRenderer,
     ]
   );
 
@@ -158,9 +161,11 @@ export const PanelContent: React.FC<Props> = ({
     }
     return chartModule.getDataIssue?.(chartContext);
   }, [chartModule, chartContext, data.state, hasQueryError]);
+  const sizeIssue = useMemo(() => chartModule.getSizeIssue?.(chartContext, width), [chartModule, chartContext, width]);
+  const issue = dataIssue ?? sizeIssue;
 
-  if (dataIssue != null) {
-    const issueView = <DataIssueView data={data} panelId={id} fieldConfig={fieldConfig} message={dataIssue.message} />;
+  if (issue != null) {
+    const issueView = <DataIssueView data={data} panelId={id} fieldConfig={fieldConfig} message={issue.message} />;
     // The issue can be of one page only, for example a lane with only null values. The page buttons stay, so
     // the user can go to a page that has data.
     return pagination.element ? (

@@ -47,6 +47,7 @@ import { resolveEChartsLegend } from 'lib/echarts/options/legend';
 import { isRect } from 'lib/echarts/options/narrowing';
 import { type EChartCartesianSeriesOption } from 'lib/echarts/charts/types';
 import { getSeriesColor } from 'lib/echarts/style';
+import { isColorByValue } from 'lib/echarts/tooltip/colorMark';
 import { seriesTooltip } from 'lib/echarts/tooltip/option';
 import { type TooltipModel, type TooltipRow, type TooltipSink } from 'lib/echarts/tooltip/types';
 import { getFieldConfigFromField } from 'lib/grafana/fields/fieldConfig';
@@ -838,10 +839,13 @@ function buildHistogramTooltip(
     const row = (i: number): TooltipRow => {
       const field = model.counts[i];
       const raw = count(i);
+      const display = getDisplay(field, theme)(raw);
       return {
         color: colors[i],
+        // As core `getFieldDisplayItems`: with a color scheme by value, a dot with the color of the count.
+        ...(isColorByValue(field) && { colorByValue: true, color: display.color ?? colors[i] }),
         label: model.names[i],
-        value: formattedValueToString(getDisplay(field, theme)(raw)),
+        value: formattedValueToString(display),
         emphasis: multi && i === seriesField,
         rawValue: typeof raw === 'number' ? raw : null,
         source: { field, rowIndex },

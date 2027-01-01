@@ -37,6 +37,7 @@ describe('getHeatmapHitRadius', () => {
 
 describe('buildHeatmapHoverSeries', () => {
   const layer: GeoHeatmap = {
+    opacity: 1,
     points: [
       { lonLat: [1, 1], weight: 0, rowIndex: 0 },
       { lonLat: [2, 2], weight: 1, rowIndex: 1 },

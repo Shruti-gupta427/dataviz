@@ -23,8 +23,8 @@ const frame = createDataFrame({
   ],
 });
 
-const render = (config: object) => {
-  const route = { type: 'route', name: 'Route', location: { mode: 'auto' }, config };
+const render = (config: object, extra: object = {}) => {
+  const route = { type: 'route', name: 'Route', location: { mode: 'auto' }, config, ...extra };
   const ctx: ChartContext = geoContext([frame], {
     view: { id: 'coords', lat: 5, lon: 5, zoom: 3 },
     layers: [route],
@@ -61,5 +61,10 @@ describe('Geo route canvas renders', () => {
       textConfig: { fontSize: 14, textAlign: 'left', textBaseline: 'middle', offsetX: 8, offsetY: 0 },
     };
     expect(render({ style })).toMatchCanvasSnapshot([], { width, height });
+  });
+
+  it('a route with arrows at the layer opacity', () => {
+    const style = { color: { field: 'speed', fixed: 'dark-green' }, size: { fixed: 6 }, opacity: 1 };
+    expect(render({ style, arrow: 1 }, { opacity: 0.4 })).toMatchCanvasSnapshot([], { width, height });
   });
 });

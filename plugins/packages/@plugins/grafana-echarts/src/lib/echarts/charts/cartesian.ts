@@ -89,7 +89,7 @@ import { getPointerTooltipOption } from 'lib/echarts/tooltip/option';
 import { buildSyncedSeriesTooltip } from 'lib/echarts/tooltip/synced';
 import { getFieldConfigFromField, getFieldMinMax } from 'lib/grafana/fields/fieldConfig';
 import { formatFieldValue, getXYTooltipRows, getXYTooltipSeries } from 'lib/grafana/xyTooltip';
-import { getHiddenSeriesNames } from 'lib/grafana/fields/seriesConfig';
+import { getHiddenSeriesNames, isSeriesHiddenByName } from 'lib/grafana/fields/seriesConfig';
 import { hasSavedMapping } from 'lib/grafana/fields/seriesMapping';
 import {
   findThresholdField,
@@ -240,6 +240,38 @@ function buildNumberXAxis(
     zoom: zoom && [zoom],
   });
   return yAxis[0];
+}
+
+/**
+ * The display names of the fields the panel draws as values, the X field aside (`forEachTimeSeriesField`). The names
+ * match the overrides and the legend, which go by the display name.
+ */
+function drawnValueFieldNames(frames: DataFrame[]): string[] {
+  const names: string[] = [];
+  forEachTimeSeriesField(frames, ({ field, frame }) => names.push(getFieldDisplayName(field, frame, frames)));
+  return names;
+}
+
+/**
+ * The data issue of a scatter on a number x axis whose value fields are all hidden from the chart by a "Hide in area"
+ * override: core XY chart shows "No data" for the same panel, because with no series there is no axis left to draw.
+ * A series hidden with the legend gives no issue, because a click on the legend shows it again. The Renderer keeps the
+ * chart and the legend for the same reason (`renderer.69`): its legend lists every series, so a click there shows one
+ * the viz spec hides, and nothing is out of reach.
+ */
+function getAllValuesHiddenIssue(
+  ctx: Pick<ChartContext, 'frames' | 'seriesType' | 'fieldConfig' | 'isRenderer'>
+): ChartDataIssue | undefined {
+  if (ctx.isRenderer || !isNumberXScatter(ctx.seriesType, framesHaveTimeField(ctx.frames))) {
+    return undefined;
+  }
+  const names = drawnValueFieldNames(ctx.frames);
+  if (names.length === 0) {
+    return undefined;
+  }
+  return names.every((name) => isSeriesHiddenByName(ctx.fieldConfig, name))
+    ? { reason: 'all-values-hidden', message: 'No data' }
+    : undefined;
 }
 
 /**
@@ -830,6 +862,7 @@ export const cartesianChartModule: ChartModule = {
       return getHistogramDataIssue(ctx);
     }
     return (
+      getAllValuesHiddenIssue(ctx) ??
       getSavedMappingIssue(ctx) ??
       getCandlestickDataIssue(ctx) ??
       getBoxplotDataIssue(ctx) ??
@@ -860,6 +893,12 @@ export const cartesianChartModule: ChartModule = {
     }
     const formatters = getFieldValueFormatters(cartesianSeriesFields(ctx), ctx.theme, ctx.timeZone);
     return indexedFormatterResolver(formatters, ctx.formatValue, 'seriesIndex');
+  },
+
+  // Core Time series, Bar chart, Trend and Candlestick. Box plot has no core panel, and core XY chart has no color
+  // mark in its rows.
+  hasValueColorMarks(ctx: CartesianContext) {
+    return ctx.seriesType !== 'boxplot' && !isNumberXScatter(ctx.seriesType, framesHaveTimeField(ctx.frames));
   },
 
   getTooltipItemModel(ctx: CartesianContext) {
@@ -924,8 +963,9 @@ export const cartesianChartModule: ChartModule = {
     // hovered item's `seriesIndex` selects its source field and `dataIndex` its
     // row — the tooltip footer reads that field's data links / labels.
     const fields = cartesianSeriesFields(ctx);
-    // On a time axis, a numeric "Connect null values" leaves null rows out of a line series, so
-    // each series maps its `dataIndex` back to the frame row (see `getDrawnRows`).
+    // On a time axis, a series can have fewer points than the frame has rows: a numeric "Connect null values" leaves
+    // null rows out of a line, and the `undefined` cells of a joined frame are not drawn. So each series maps its
+    // `dataIndex` back to the frame row (see `getDrawnRows`).
     const drawnRows = hasXYSeries(ctx) ? cartesianDrawnRows(ctx) : undefined;
     return (item) => {
       if (item.seriesIndex == null) {

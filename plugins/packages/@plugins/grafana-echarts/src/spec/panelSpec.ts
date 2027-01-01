@@ -2,7 +2,7 @@
 // options builder of the panel. `panelSpec.test.ts` compares the result with the checked-in `<panel id>.json`.
 // The format is in https://github.com/grafana/dataviz/issues/926.
 // https://json-schema.org/draft/2020-12
-import { PanelOptionsEditorBuilder, type PanelPlugin } from '@grafana/data';
+import { FieldConfigProperty, PanelOptionsEditorBuilder, type PanelPlugin } from '@grafana/data';
 import {
   BigValueGraphMode,
   GraphThresholdsStyleMode,
@@ -16,6 +16,7 @@ import {
 } from '@grafana/schema';
 import { type RelationsLabelOverflow } from 'editor/relations/types';
 import { type EditorMode } from 'editor/types';
+import { RELATIONS_DISABLED_FIELD_OPTIONS } from 'lib/grafana/editor/relations/standardOptions';
 import { editorSchema, object, SCHEMAS, type ValueSchema } from 'renderer/chartOptions';
 import { type PanelOptions } from 'types';
 import { common, objectOf, oneOf } from './commonSpec';
@@ -167,6 +168,11 @@ const SAVED_OPTIONS: Record<string, Record<string, ValueSchema>> = {
   },
 };
 
+/** The standard field options that a panel turns off, by panel id. */
+const DISABLED_FIELD_OPTIONS: Record<string, FieldConfigProperty[]> = {
+  'grafana-relations-panel': RELATIONS_DISABLED_FIELD_OPTIONS,
+};
+
 const enumOf = (schema?: ValueSchema): unknown[] => (Array.isArray(schema?.enum) ? schema.enum : []);
 
 /** The schema of two editors of one path, or of an editor and `SAVED_OPTIONS`: it accepts the values of both. */
@@ -244,7 +250,12 @@ export function panelSpec({ plugin, manifest: { id, name, dependencies } }: Pane
     },
     $defs: {
       fieldOptions: nest({
-        custom: { type: 'object' },
+        // A panel with custom field options replaces this. The other panels accept only an empty object.
+        custom: object({}),
+        // `standardFieldConfigRegistry` does not have the actions, because Grafana does not export their processor.
+        ...(!DISABLED_FIELD_OPTIONS[id]?.includes(FieldConfigProperty.Actions) && {
+          [FieldConfigProperty.Actions]: { type: 'array', items: { type: 'object' } },
+        }),
         // The dashboard variable of a field option, by option id. No panel registers it.
         varMappings: { type: 'object', additionalProperties: { type: 'string' } },
         ...fieldOptions,

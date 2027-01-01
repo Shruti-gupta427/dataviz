@@ -147,7 +147,7 @@ export const startEndFrame = () =>
     ],
   });
 
-type CanvasEvent = { type: string; props?: Record<string, unknown> };
+export type CanvasEvent = { type: string; props?: Record<string, unknown> };
 
 export interface BarRect {
   x: number;

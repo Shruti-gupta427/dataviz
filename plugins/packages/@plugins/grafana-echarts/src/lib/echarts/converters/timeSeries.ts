@@ -326,7 +326,9 @@ export function isTimeSeriesStacked(field: Field, type: SeriesType, stackAll: bo
  *   `stackedLineSeries`).
  * - A `line` series with a numeric "Connect null values": the nulls that the line connects over are
  *   left out (see `spannedRows`).
- * - Other series: each row, with the field values.
+ * - A bar or a "Constant" series: each row, with the field values.
+ * - Other series: each row but the `undefined` cells. "Join by field" leaves `undefined` where a series has no row.
+ *   As uPlot, a line connects over them and breaks only at a null, and the hover does not find them.
  */
 export function getDrawnSeries(
   refs: Array<{ field: Field; timeField: Field; type: SeriesType }>,
@@ -361,8 +363,11 @@ export function getDrawnSeries(
         ? spannedRows(timeField.values, field.values, spanNulls)
         : Array.from(field.values, (_, row) => row);
     const values: ArrayLike<number | null | undefined> = field.values;
-    const drawn = rows.map((row) => values[row] ?? null);
-    return isConstant(field, type === 'bar') ? { rows, ...constantValues(drawn) } : { rows, values: drawn };
+    if (isConstant(field, type === 'bar')) {
+      return { rows, ...constantValues(rows.map((row) => values[row] ?? null)) };
+    }
+    const drawnRows = type === 'bar' ? rows : rows.filter((row) => values[row] !== undefined);
+    return { rows: drawnRows, values: drawnRows.map((row) => values[row] ?? null) };
   });
 }
 

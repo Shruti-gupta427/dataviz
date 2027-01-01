@@ -156,6 +156,26 @@ describe('getRouteLayers', () => {
   });
 });
 
+describe('the opacity of a route layer', () => {
+  const frames = [
+    createDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'lat', type: FieldType.number, values: [1, 2] },
+        { name: 'lon', type: FieldType.number, values: [1, 2] },
+      ],
+    }),
+  ];
+
+  it('goes to the line and to its crosshair, apart from the opacity of the style', () => {
+    const layers = [route({ style: { opacity: 0.5, color: { fixed: '#ff0000' } } }, { opacity: 0.4 })];
+    const [line] = getRouteLayers(frames, layers, geoTheme);
+    expect(line.opacity).toBe(0.4);
+    expect(line.points[0].color).toBe('#ff000080');
+    expect(getRouteTracks(frames, layers)[0].opacity).toBe(0.4);
+  });
+});
+
 describe('getRouteTracks', () => {
   const timed = (lats: Array<number | null>) =>
     createDataFrame({

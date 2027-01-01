@@ -1,8 +1,8 @@
-import { type Field, FieldType, type LinkModel, toDataFrame } from '@grafana/data';
+import { createTheme, type Field, FieldType, type LinkModel, toDataFrame } from '@grafana/data';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { type PanelContext, PanelContextProvider } from '@grafana/ui';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { type TooltipModel } from 'lib/echarts/tooltip/types';
+import { type AnnotationTooltipContent, type TooltipModel } from 'lib/echarts/tooltip/types';
 import React from 'react';
 import { TOOLTIP_MARKER_ATTR } from './constants';
 import { EChartsTooltip, resolveOneClickLink } from './EChartsTooltip';
@@ -539,6 +539,49 @@ describe('EChartsTooltip', () => {
     expect(dismiss).toHaveBeenCalled();
   });
 
+  describe('the alert state, the alert text and the avatar of an annotation, as core', () => {
+    const { error, success, text, warning } = createTheme().colors;
+    const renderAnnotation = (annotation: Partial<AnnotationTooltipContent>) =>
+      renderTooltip(state({ model: model({ rows: [], annotation: { tags: [], ...annotation } }) }));
+
+    it.each([
+      ['Alerting', 'ALERTING', error.text],
+      ['Alerting (NoData)', 'ALERTING', error.text],
+      ['Error', 'ERROR', error.text],
+      ['Normal', 'OK', success.text],
+      ['ok', 'OK', success.text],
+      ['NoData', 'NO DATA', warning.text],
+      ['no_data', 'NO DATA', warning.text],
+      ['Pending', 'PENDING', warning.text],
+      ['Recovering', 'RECOVERING', warning.text],
+      ['paused', 'PAUSED', text.secondary],
+      ['firing', 'FIRING', text.primary],
+      ['inactive', 'INACTIVE', text.primary],
+      ['other', 'UNKNOWN', text.primary],
+    ])('shows the state "%s" as %s before the time', (alertState, label, color) => {
+      renderAnnotation({ alertState });
+      expect(screen.getByText(label)).toHaveStyle({ color });
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent('MyHeader');
+    });
+
+    it('shows the avatar before the state', () => {
+      renderAnnotation({ alertState: 'Alerting', avatarUrl: '/avatar/1' });
+      const avatar = screen.getByRole('img', { name: 'Annotation avatar' });
+      expect(avatar).toHaveAttribute('src', '/avatar/1');
+      expect(avatar.nextElementSibling).toHaveTextContent('ALERTING');
+    });
+
+    it('sanitizes the address of the avatar', () => {
+      renderAnnotation({ avatarUrl: 'javascript:alert(1)' });
+      expect(screen.getByRole('img', { name: 'Annotation avatar' })).toHaveAttribute('src', 'about:blank');
+    });
+
+    it('shows the alert text as plain text', () => {
+      renderAnnotation({ alertText: 'Error: <b>timeout</b>' });
+      expect(screen.getByText('Error: <b>timeout</b>')).toBeInTheDocument();
+    });
+  });
+
   describe('the tooltip of a cluster, as core `AnnotationTooltipCluster`', () => {
     const saved = { id: '8', dashboardUID: 'dash', from: 2000, to: 2000 };
     const cluster = [
@@ -658,6 +701,30 @@ describe('EChartsTooltip', () => {
     });
   });
 
+  it('lets the pointer go onto the tooltip of a cartesian exemplar with no pin, and tells the controller', () => {
+    const hold = jest.fn();
+    const ui = (tooltipState: EChartsTooltipState) => (
+      <EChartsTooltip state={tooltipState} dismiss={jest.fn()} hold={hold} mode={TooltipDisplayMode.Single} />
+    );
+    const { rerender } = render(
+      ui(
+        state({
+          model: model({ rows: [{ label: 'traceID', value: 'a1' }], exemplar: { sources: [], enterable: true } }),
+        })
+      )
+    );
+    const wrapper = () => document.querySelector<HTMLElement>(`[${TOOLTIP_MARKER_ATTR}]`)!;
+    expect(wrapper().style.pointerEvents).toBe('auto');
+    fireEvent.mouseEnter(wrapper());
+    expect(hold).toHaveBeenLastCalledWith(true);
+    fireEvent.mouseLeave(wrapper());
+    expect(hold).toHaveBeenLastCalledWith(false);
+
+    // A heatmap exemplar follows the cursor, so it stays click-through until a pin, as core Heatmap.
+    rerender(ui(state({ model: model({ exemplar: { sources: [] } }) })));
+    expect(wrapper().style.pointerEvents).toBe('none');
+  });
+
   it('lets the pointer go onto the tooltip of an annotation with no pin, and tells the controller', () => {
     const hold = jest.fn();
     const ui = (tooltipState: EChartsTooltipState) => (
@@ -748,6 +815,28 @@ describe('EChartsTooltip', () => {
     rerender(
       <EChartsTooltip
         state={state({ position: { x: 30, y: 40 }, anchor })}
+        dismiss={jest.fn()}
+        mode={TooltipDisplayMode.Single}
+      />
+    );
+    expect(wrapper.style.transform).toBe('translateX(40px) translateY(50px)');
+  });
+
+  it('places the tooltip of a cartesian exemplar under its anchor, and a heatmap exemplar at the cursor', () => {
+    const anchor = { x: 100, y: 200, width: 10, height: 5 };
+    const { rerender } = renderTooltip(
+      state({
+        position: { x: 30, y: 40 },
+        anchor,
+        model: model({ exemplar: { sources: [], enterable: true } }),
+      })
+    );
+    const wrapper = document.querySelector<HTMLElement>(`[${TOOLTIP_MARKER_ATTR}]`)!;
+    expect(wrapper.style.transform).toBe('translateX(105px) translateY(205px)');
+
+    rerender(
+      <EChartsTooltip
+        state={state({ position: { x: 30, y: 40 }, anchor, model: model({ exemplar: { sources: [] } }) })}
         dismiss={jest.fn()}
         mode={TooltipDisplayMode.Single}
       />

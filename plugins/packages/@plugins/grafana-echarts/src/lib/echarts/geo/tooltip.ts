@@ -3,8 +3,9 @@ import { type TimeZone } from '@grafana/schema';
 import { type TooltipOption, type TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { SILENT_TOOLTIP_CHROME, seriesTooltip } from 'lib/echarts/tooltip/option';
 import { type TooltipModel, type TooltipSink } from 'lib/echarts/tooltip/types';
+import { type GeoJsonLayerShapes } from 'lib/grafana/geo/geojson';
 import { type GeoMarker, type GeoMarkers } from 'lib/grafana/geo/markers';
-import { getMarkerTooltipRows } from 'lib/grafana/geo/tooltip';
+import { getFeatureTooltipRows, getMarkerTooltipRows } from 'lib/grafana/geo/tooltip';
 
 /**
  * The core Geomap tooltip modes (`TooltipMode` of the core panel config). `details` shows the tooltip on hover.
@@ -14,9 +15,9 @@ import { getMarkerTooltipRows } from 'lib/grafana/geo/tooltip';
 export const GeoTooltipMode = { Details: 'details', None: 'none' } as const;
 
 /**
- * The panel `tooltip` of the geo family. The markers series give the content (see `geoMarkerTooltip`), and the
- * React overlay draws it. A click pins the tooltip in each mode, as core: `useEChartsTooltip` replays the clicked
- * item with `showTip`. With mode `none`, only a click shows the tooltip.
+ * The panel `tooltip` of the geo family. The series give the content (see `geoMarkerTooltip` and
+ * `geoFeatureTooltip`), and the React overlay draws it. A click pins the tooltip in each mode, as core:
+ * `useEChartsTooltip` replays the clicked item with `showTip`. With mode `none`, only a click shows the tooltip.
  * https://echarts.apache.org/en/option.html#tooltip.triggerOn
  */
 export function buildGeoTooltipOption(mode: string | undefined): TooltipOption {
@@ -30,7 +31,7 @@ export function buildGeoTooltipOption(mode: string | undefined): TooltipOption {
   };
 }
 
-/** What the tooltip of a markers series needs. */
+/** What the tooltip of a series needs. */
 export interface GeoTooltipContext {
   theme: GrafanaTheme2;
   timeZone?: TimeZone;
@@ -58,6 +59,24 @@ export function geoMarkerTooltip(
     return {
       header: { label: layer.name, value: '' },
       rows: rows.map((row) => ({ ...row, seriesIndex: item?.seriesIndex })),
+    };
+  };
+  return seriesTooltip(produce, ctx.tooltipSink);
+}
+
+/**
+ * The series `tooltip` of the features of a GeoJSON layer, in the data order of the series. The header has the layer
+ * name, and the tooltip has one row for each property of the feature. A feature with no property shows the name only,
+ * as core. The overlay draws each row as text, so HTML in a file does not become part of the page.
+ * https://echarts.apache.org/en/option.html#series-custom.tooltip
+ */
+export function geoFeatureTooltip(layer: Pick<GeoJsonLayerShapes, 'features' | 'name'>, ctx: GeoTooltipContext) {
+  const produce = (params: TopLevelFormatterParams): TooltipModel => {
+    const item = Array.isArray(params) ? params[0] : params;
+    const feature = item ? layer.features[item.dataIndex] : undefined;
+    return {
+      header: { label: layer.name, value: '' },
+      rows: feature ? getFeatureTooltipRows(feature.properties) : [],
     };
   };
   return seriesTooltip(produce, ctx.tooltipSink);

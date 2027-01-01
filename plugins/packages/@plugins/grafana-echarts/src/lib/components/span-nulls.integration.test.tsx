@@ -14,7 +14,7 @@ const START = 1783137094497;
 
 /** One time frame, `step` ms between the rows, with the given value fields. */
 const frame = (
-  fields: Array<{ name: string; values: Array<number | null>; spanNulls?: boolean | number }>,
+  fields: Array<{ name: string; values: Array<number | null | undefined>; spanNulls?: boolean | number }>,
   step = STEP
 ) =>
   toDataFrame({
@@ -75,6 +75,12 @@ describe('Connect null values: drawn line pieces', () => {
   it('breaks the line at each internal null run when `false`', async () => {
     const events = await renderSeries([frame([{ name: 'cpu', values: WITH_NULLS, spanNulls: false }])]);
     expect(pieces(events)).toBe(3);
+  });
+
+  it('breaks the line at a null and connects over an `undefined` cell of a joined frame (#1264)', async () => {
+    const values = [1, undefined, undefined, 3, null, 2, undefined, 4];
+    const events = await renderSeries([frame([{ name: 'cpu', values, spanNulls: false }])]);
+    expect(pieces(events)).toBe(2);
   });
 
   it('draws one piece over each null when `true`', async () => {

@@ -1,22 +1,39 @@
 import { type TimeRange } from '@grafana/data';
-import { getTimeGridTicks } from 'lib/echarts/axes/timeGridTicks';
+import { getSampleTicks, getTimeGridTicks } from 'lib/echarts/axes/timeGridTicks';
 import { AXIS_FONT_SIZE } from 'lib/echarts/options/base';
 import { getTimeAxisLabelFormatter, getTimeAxisLabelWidth } from 'lib/grafana/timeAxisFormat';
+
+/** The samples of a panel that has its x ticks on the sample times (status history). */
+export interface XTickSamples {
+  /** The times of the samples, from the first to the last. */
+  times: number[];
+  /** The range of the x axis, when it is not the time range. */
+  axisRange?: { min: number; max: number };
+}
 
 /**
  * The tick options of a time x-axis: Grafana's time zone label formatter, and one tick list for the ticks,
  * the grid lines and the labels (#1085). Thus each label is on a grid line.
+ * With `samples`, each tick is on a sample time. Else the ticks are on round times.
  * Before the first layout the plot width is not known, and ECharts places the ticks.
  * https://echarts.apache.org/en/option.html#xAxis.axisTick.customValues
  * https://echarts.apache.org/en/option.html#xAxis.axisLabel.customValues
  * https://echarts.apache.org/en/option.html#xAxis.axisLabel.hideOverlap
  */
-export function getTimeXTicks(timeRange: TimeRange, timeZone: string, plotWidth: number | undefined) {
-  const labelWidth = getTimeAxisLabelWidth(timeRange, timeZone, AXIS_FONT_SIZE);
-  const from = timeRange.from.valueOf();
-  const to = timeRange.to.valueOf();
-  const customValues = getTimeGridTicks({ from, to }, plotWidth, labelWidth, timeZone, getLabelResolution(to - from));
-  const formatter = getTimeAxisLabelFormatter(timeRange, timeZone);
+export function getTimeXTicks(
+  timeRange: TimeRange,
+  timeZone: string,
+  plotWidth: number | undefined,
+  samples?: XTickSamples
+) {
+  const onSamples = samples !== undefined;
+  const labelWidth = getTimeAxisLabelWidth(timeRange, timeZone, AXIS_FONT_SIZE, onSamples);
+  const formatter = getTimeAxisLabelFormatter(timeRange, timeZone, onSamples);
+  const from = samples?.axisRange?.min ?? timeRange.from.valueOf();
+  const to = samples?.axisRange?.max ?? timeRange.to.valueOf();
+  const customValues = samples
+    ? getSampleTicks(samples.times, { from, to }, plotWidth, labelWidth, formatter)
+    : getTimeGridTicks({ from, to }, plotWidth, labelWidth, timeZone, getLabelResolution(to - from));
   if (customValues.length === 0) {
     return { axisLabel: { hideOverlap: true, formatter } };
   }

@@ -11,6 +11,7 @@ const style = {
 };
 
 const route = (lonLats: Array<[number, number]>, label?: string): GeoRoute => ({
+  opacity: 1,
   points: lonLats.map((lonLat) => ({ lonLat, color: '#fff', width: 2 })),
   segments: false,
   arrow: 0,

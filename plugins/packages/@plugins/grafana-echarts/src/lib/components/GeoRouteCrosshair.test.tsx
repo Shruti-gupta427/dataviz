@@ -17,6 +17,7 @@ const track: RouteTrack = {
     [30, 40],
   ],
   radius: 5,
+  opacity: 1,
 };
 
 /** A chart that places `[lon, lat]` at `scale` px for each degree, and the listeners of its `finished` event. */
@@ -59,6 +60,16 @@ describe('GeoRouteCrosshair', () => {
     expect(horizontal).toHaveStyle({ top: '80px' });
     expect(vertical).toHaveStyle({ left: '60px' });
     expect(circle).toHaveStyle({ left: '55px', top: '75px', width: '10px', height: '10px' });
+  });
+
+  it('draws the circle and the lines at the opacity of the route layer, as the core layer group', () => {
+    const bus = new EventBusSrv();
+    render(<GeoRouteCrosshair tracks={[{ ...track, opacity: 0.3 }]} chart={fakeChart().chart} />, {
+      wrapper: sharedCrosshair(bus),
+    });
+
+    hover(bus, { time: 1000 });
+    crosshairParts().forEach((part) => expect(part).toHaveStyle({ opacity: '0.3' }));
   });
 
   it('removes the crosshair on DataHoverClearEvent, and ignores a hover with no time', () => {
