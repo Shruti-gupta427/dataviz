@@ -5196,6 +5196,14 @@
         "core": { "root": "options", "path": "yAxis.axisLabel" }
       },
       {
+        "path": "rowsFrame.layout",
+        "description": "Label at the top (le), middle (unknown) or bottom (ge) of each bucket. Auto uses the data.",
+        "tier": "default",
+        "default": "auto",
+        "schema": { "enum": ["auto", "le", "unknown", "ge"] },
+        "core": { "root": "options", "path": "rowsFrame.layout" }
+      },
+      {
         "path": "yAxis.reverse",
         "description": "Show the Y axis from top to bottom.",
         "tier": "default",
@@ -5289,6 +5297,12 @@
         "tier": "default",
         "default": "right",
         "schema": { "enum": ["right", "bottom", "none"] }
+      },
+      {
+        "path": "heatmapColorScale.width",
+        "description": "The width of the color scale on the right, in pixels or in percent of the panel width.",
+        "tier": "default",
+        "schema": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "string" }] }
       },
       {
         "path": "legend.showLegend",
@@ -5779,6 +5793,22 @@
       }
     ],
     "fieldConfig": [
+      {
+        "path": "custom.hideFrom",
+        "description": "Series: Hide in area",
+        "tier": "default",
+        "default": { "tooltip": false, "viz": false, "legend": false },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "tooltip": { "type": "boolean" },
+            "viz": { "type": "boolean" },
+            "legend": { "type": "boolean" }
+          },
+          "required": ["tooltip", "viz", "legend"],
+          "additionalProperties": false
+        }
+      },
       { "path": "unit", "description": "Standard options: Unit", "tier": "default", "schema": { "type": "string" } },
       {
         "path": "min",

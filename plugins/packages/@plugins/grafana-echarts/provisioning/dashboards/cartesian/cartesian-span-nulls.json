@@ -449,6 +449,143 @@
       ],
       "title": "Core: Override: b Always, area",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "spanNulls false. Two queries, one row each 10 min and one each hour, joined by time. The hourly line connects over the rows it does not have, and breaks at its null at 02:00.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "id": 9,
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "seriesType": "line"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "A",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"fields\": [{\"name\": \"time\", \"type\": \"time\", \"values\": [1767225600000, 1767226200000, 1767226800000, 1767227400000, 1767228000000, 1767228600000, 1767229200000, 1767229800000, 1767230400000, 1767231000000, 1767231600000, 1767232200000, 1767232800000, 1767233400000, 1767234000000, 1767234600000, 1767235200000, 1767235800000, 1767236400000, 1767237000000, 1767237600000, 1767238200000]}, {\"name\": \"every 10 min\", \"type\": \"number\", \"values\": [20, 24, 27, 28, 27, 24, 20, 16, 13, 12, 13, 16, 20, 24, 27, 28, 27, 24, 20, 16, 13, 12]}]}]"
+        },
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "B",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"fields\": [{\"name\": \"time\", \"type\": \"time\", \"values\": [1767225600000, 1767229200000, 1767232800000, 1767236400000]}, {\"name\": \"every hour\", \"type\": \"number\", \"values\": [50, 60, null, 40]}]}]"
+        }
+      ],
+      "title": "ECharts: Join by field, Never",
+      "type": "grafana-echartscartesian-panel",
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "time",
+            "mode": "outer"
+          }
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "spanNulls false. Two queries, one row each 10 min and one each hour, joined by time. The hourly line connects over the rows it does not have, and breaks at its null at 02:00.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "always",
+            "pointSize": 5
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "id": 10,
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "A",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"fields\": [{\"name\": \"time\", \"type\": \"time\", \"values\": [1767225600000, 1767226200000, 1767226800000, 1767227400000, 1767228000000, 1767228600000, 1767229200000, 1767229800000, 1767230400000, 1767231000000, 1767231600000, 1767232200000, 1767232800000, 1767233400000, 1767234000000, 1767234600000, 1767235200000, 1767235800000, 1767236400000, 1767237000000, 1767237600000, 1767238200000]}, {\"name\": \"every 10 min\", \"type\": \"number\", \"values\": [20, 24, 27, 28, 27, 24, 20, 16, 13, 12, 13, 16, 20, 24, 27, 28, 27, 24, 20, 16, 13, 12]}]}]"
+        },
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "B",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"fields\": [{\"name\": \"time\", \"type\": \"time\", \"values\": [1767225600000, 1767229200000, 1767232800000, 1767236400000]}, {\"name\": \"every hour\", \"type\": \"number\", \"values\": [50, 60, null, 40]}]}]"
+        }
+      ],
+      "title": "Core: Join by field, Never",
+      "type": "timeseries",
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "time",
+            "mode": "outer"
+          }
+        }
+      ]
     }
   ],
   "refresh": "",

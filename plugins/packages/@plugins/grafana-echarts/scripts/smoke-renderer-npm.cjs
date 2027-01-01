@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { createRequire } = require('node:module');
 const { join, resolve } = require('node:path');
 const { chromium } = require('@playwright/test');
 const webpack = require('webpack');
@@ -24,6 +25,15 @@ async function smoke(dir) {
   const notice = 'renderer.js.LICENSE.txt';
   assert.deepEqual(readFileSync(join(pkg, notice)), readFileSync(join('dist-renderer', notice)));
   const consumer = join(dir, 'consumer.mts');
+  const fromConsumer = createRequire(consumer);
+  assert.throws(() => fromConsumer.resolve('@grafana/viz-renderer/icons.json'), {
+    code: 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+  });
+  const artifacts = ['icons.json', 'chart-options.json', 'renderer.manifest.json', 'panel-specs.json'];
+  for (const file of artifacts) {
+    const exported = fromConsumer.resolve(`@grafana/viz-renderer/artifacts/${file}`);
+    assert.ok(readFileSync(exported).equals(readFileSync(join('dist-renderer', file))), file);
+  }
   writeFileSync(
     consumer,
     `
@@ -59,10 +69,18 @@ async function smoke(dir) {
         import { registerHeatmapCellsShape } from '@grafana/viz-renderer/echarts';
         const { register } = initializeECharts(core, []);
         register(registerHeatmapCellsShape);
-        window.series = () => core.getInstanceByDom(container.querySelector('[_echarts_instance_]'))?.getOption().series[0];
+        // During a chart change there is no chart element, and getInstanceByDom(null) throws.
+        window.series = () => {
+          const element = container.querySelector('[_echarts_instance_]');
+          return element && core.getInstanceByDom(element)?.getOption().series[0];
+        };
         window.hasSeries = name => !!core.ComponentModel.getClass('series', name);
       `;
-      const source = standalone ? example : example.replace('viz-renderer/standalone', 'viz-renderer') + host;
+      // With `onRefresh`, the toolbar shows the time picker, which also imports `@grafana/ui/unstable`.
+      const shared = example
+        .replace('viz-renderer/standalone', 'viz-renderer')
+        .replace('render(container, spec)', 'render(container, spec, { onRefresh() {} })');
+      const source = standalone ? example : shared + host;
       const target = standalone ? '@grafana/viz-renderer/standalone' : '@grafana/viz-renderer';
       writeFileSync(
         entry,
@@ -120,6 +138,21 @@ async function smoke(dir) {
         assert.ok(scripts.length > 1);
         assert.ok(!scripts.some((path) => path.includes('gauge-')));
         assert.ok(await page.evaluate(() => window.hasSeries('line') && !window.hasSeries('gauge')));
+        // The first Table view loads TableNG, and the next ones use it again. A development build names each module.
+        const hasTable = () =>
+          scripts.some((path) => /TableNG\/TableNG\.mjs/.test(readFileSync(join(output.path, path), 'utf8')));
+        const tableView = page.getByRole('button', { name: 'Table view' });
+        assert.ok(!hasTable(), 'A chart must not load TableNG');
+        await tableView.click();
+        await page.getByRole('grid').waitFor();
+        assert.ok(hasTable());
+        const loaded = scripts.length;
+        await tableView.click();
+        await page.waitForSelector('canvas');
+        await tableView.click();
+        await page.getByRole('grid').waitFor();
+        assert.equal(scripts.length, loaded);
+        await tableView.click();
         await page.evaluate(() => window.changeChart());
         await page.waitForFunction(() => window.hasSeries('gauge') && window.series()?.type === 'gauge');
       }

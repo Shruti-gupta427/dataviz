@@ -1,6 +1,6 @@
 // The line of the core Geomap route layer.
 // Core: https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/geomap/layers/data/routeLayer.tsx
-import { colorManipulator, type DataFrame, type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type DataFrame, FieldType, type GrafanaTheme2 } from '@grafana/data';
 import { type MapLayerOptions } from '@grafana/schema';
 import {
   DEFAULT_MARKER_STYLE,
@@ -10,9 +10,10 @@ import {
   type MarkerStyleConfig,
 } from './dimensions';
 import { type LonLat } from './gazetteer';
-import { getLayerFrames, resolveLayers, ROUTE_LAYER_TYPE } from './layers';
+import { getLayerFrames, getLayerOpacity, resolveLayers, ROUTE_LAYER_TYPE } from './layers';
 import { getFramePositions, getLocationMatchers } from './location';
 import { wrapLongitude } from './markers';
+import { type RouteTrack } from './routeTrack';
 
 /** The core route arrow: none, at the end of each segment, or at the start of each segment. */
 export type RouteArrow = 0 | 1 | -1;
@@ -58,6 +59,8 @@ export interface GeoRoute {
   text?: { label: string; color: string; style: NonNullable<MarkerLayerStyle['text']> };
   /** The index of the layer in the core layer list. A later layer draws on top. */
   layerIndex: number;
+  /** The opacity of the full layer (`getLayerOpacity`). The colors have the opacity of the style. */
+  opacity: number;
 }
 
 /** True when the style reads a field, as core `getStyleConfigState` `fields`. */
@@ -88,7 +91,7 @@ function getRoute(
           style: textStyle,
         }
       : undefined;
-  const base = { segments, arrow, layerIndex, text };
+  const base = { segments, arrow, layerIndex, text, opacity: getLayerOpacity(layer) };
   const frame = getLayerFrames(frames, layer, queryRefIds)[0];
   if (!frame) {
     return { ...base, points: [] };
@@ -112,6 +115,33 @@ function getRoute(
     }
   });
   return { ...base, points: points.length >= 2 ? points : [] };
+}
+
+/**
+ * The rows of each route layer that has a time field, as the `DataHoverEvent` listener of the core route layer.
+ * Core has no crosshair for a route with less than 2 points.
+ */
+export function getRouteTracks(
+  frames: DataFrame[],
+  layers: MapLayerOptions[] | undefined,
+  queryRefIds?: string[]
+): RouteTrack[] {
+  return resolveLayers(layers).flatMap((layer: Partial<MapLayerOptions<RouteConfig>>) => {
+    const frame = layer.type === ROUTE_LAYER_TYPE ? getLayerFrames(frames, layer, queryRefIds)[0] : undefined;
+    const time = frame?.fields.find((f) => f.type === FieldType.time);
+    if (!frame || !time) {
+      return [];
+    }
+    const found = getFramePositions(frame, getLocationMatchers(layer.location)).positions ?? [];
+    const positions = found.map((p): LonLat | undefined => p && [wrapLongitude(p[0]), p[1]]);
+    // Core reads the line width of a saved style, or 1 (`getStyleConfigState`). Only a layer with no saved style
+    // has the default style and its line width.
+    const style = layer.config?.style;
+    const lineWidth = style ? (style.lineWidth ?? 1) : DEFAULT_ROUTE_CONFIG.style.lineWidth;
+    return positions.filter(Boolean).length >= 2
+      ? [{ times: time.values, positions, radius: (lineWidth || 6) + 3, opacity: getLayerOpacity(layer) }]
+      : [];
+  });
 }
 
 /** The line of each `route` layer, in the layer order. */

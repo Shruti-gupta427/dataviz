@@ -134,6 +134,7 @@ export const SCHEMAS: Record<string, ValueSchema> = {
   'rowsFrame.yBucketScale': heatmapScale,
   'yAxis.unit': string,
   'cellValues.unit': string,
+  'heatmapColorScale.width': { anyOf: [{ type: 'number', minimum: 0 }, string] },
   relationsLayout: { enum: ['force', 'circular', 'none'] },
   relationsLinkColor: { enum: ['source', 'target', 'gradient'] },
   // The picker does not offer `break`, but a chart saved with it stays valid. The Renderer draws it as `truncate`.
@@ -319,6 +320,7 @@ export const CORE: Record<string, { options: string[]; fieldConfig: string[] }> 
       'color.min',
       'color.max',
       'cellGap',
+      'rowsFrame.layout',
       'rowsFrame.value',
       'cellValues.unit',
       'cellValues.decimals',
@@ -330,6 +332,8 @@ export const CORE: Record<string, { options: string[]; fieldConfig: string[] }> 
     ],
     fieldConfig: [],
   },
+  // `custom.hideFrom` has no item, although core Geomap has it: `@grafana/schema` has no field config type of
+  // Geomap, so the check of `delivery.27` cannot read it.
   geomap: { options: ['view', 'controls.showZoom', 'controls.mouseWheelZoom', 'tooltip.mode'], fieldConfig: [] },
   'state-timeline': {
     options: ['mergeValues', 'showValue', 'alignValue', 'rowHeight', 'perPage', ...LEGEND, ...TOOLTIP],
@@ -429,7 +433,7 @@ function toOption(
 export const isAtOrInside = (path: string, start: string) => path === start || path.startsWith(`${start}.`);
 
 /**
- * The options of a chart row, as the panel reads them. The `histogram` row of the contract 1.40.0 has the
+ * The options of a chart row, as the panel reads them. The `histogram` row of the contract 1.41.0 has the
  * `histogram` switch, and the Renderer draws it as the `histogram` series type (`prepareECharts`).
  */
 export const rowOptions = (row: (typeof chartTypes.charts)[number]): Record<string, unknown> =>

@@ -66,9 +66,23 @@ describe('buildBinnedHeatmapTooltipModel', () => {
   });
 
   it('shows the labels of the bounds of an ordinal bucket', () => {
-    const data = baseData({ yBuckets: [{ start: 1, end: 2, label: '0.5', lowerLabel: '0.1' }] });
+    const data = baseData({ yBuckets: [{ start: 1, end: 2, label: '0.5', boundLabels: ['0.1', '0.5'] }] });
 
     expect(rowsOf(data, asParams([0, 1, 60000, 2, 7]))).toContainEqual(['Bucket', '0.1-0.5']);
+  });
+
+  it('shows only the label of a bucket with its label at the center', () => {
+    const data = baseData({
+      cells: [{ xStart: 0, xEnd: 60000, yStart: 1, yEnd: 2, value: 7, field: valueField, rowIndex: 0 }],
+      yBuckets: [{ start: 1, end: 2, label: '0.5', boundLabels: ['0.5'] }],
+    });
+    const params = asParams([0, 1, 60000, 2, 7], { dataIndex: 0 });
+
+    expect(rowsOf(data, params)).toEqual([
+      ['Value', '7'],
+      ['', '0.5'],
+    ]);
+    expect(rowsOf(data, params, { ...ctx, allBuckets: true })).toEqual([['0.5', '7']]);
   });
 
   it('shows the name of a row that a field name labels', () => {
@@ -220,10 +234,12 @@ describe('buildBinnedHeatmapSyncedTooltip', () => {
     cells: [cell(10, 1, 4), cell(0, 1, 5), cell(0, 0, 3), cell(10, 0, 0), cell(0, 2, null)],
   });
   const rowsAt = (time: number, from = data) =>
-    buildBinnedHeatmapSyncedTooltip(
-      from,
-      ctx
-    )(time)?.rows.map(({ label, value, color, emphasis }) => [label, value, color, emphasis]);
+    buildBinnedHeatmapSyncedTooltip(from, ctx)(time, Number)?.rows.map(({ label, value, color, emphasis }) => [
+      label,
+      value,
+      color,
+      emphasis,
+    ]);
 
   it('shows each bucket with a value of the column at the time, lowest bucket first, as the All tooltip', () => {
     expect(rowsAt(4)).toEqual([
@@ -236,9 +252,43 @@ describe('buildBinnedHeatmapSyncedTooltip', () => {
     expect(rowsAt(10)).toEqual([['Bucket 1-2', '4', 'color-4', false]]);
   });
 
+  it('takes the column that ends at the time with xEndInclusive', () => {
+    const atEnd = { ...data, xEndInclusive: true };
+    expect(rowsAt(10, atEnd)).toEqual(rowsAt(4));
+    expect(rowsAt(20, atEnd)).toEqual(rowsAt(14));
+    expect(rowsAt(0, atEnd)).toBeUndefined();
+    expect(rowsAt(21, atEnd)).toBeUndefined();
+  });
+
+  it.each([true, false])(
+    'lists the buckets of queries with different steps at one sample, xEndInclusive: %s',
+    (xEndInclusive) => {
+      // The first query has samples at 10, 20 and 30, and the second query at 20. The cells of the second query are two times as wide.
+      const wide = (xEnd: number, value: number) => ({ ...cell(xEnd - 20, 1, value), xEnd });
+      const twoSteps = baseData({
+        xIsTime: false,
+        xTimeAtEnd: true,
+        xEndInclusive,
+        cells: [cell(0, 0, 3), cell(10, 0, 4), cell(20, 0, 6), wide(20, 5)],
+      });
+      const both = [
+        ['Bucket 0-1', '4'],
+        ['Bucket 1-2', '5'],
+      ];
+      expect(rowsAt(15, twoSteps)?.map((row) => row.slice(0, 2))).toEqual(both);
+      expect(rowsAt(5, twoSteps)).toEqual([['Bucket 0-1', '3', 'color-3', false]]);
+      expect(rowsAt(22, twoSteps)).toEqual([['Bucket 0-1', '6', 'color-6', false]]);
+      expect(rowsAt(xEndInclusive ? 10 : 20, twoSteps)?.[0][1]).toBe(xEndInclusive ? '3' : '6');
+
+      const hover = { value: [10, 0, 20, 1, 4], dataIndex: 1 } as unknown as TopLevelFormatterParams;
+      const { rows } = buildBinnedHeatmapTooltipModel(twoSteps, { ...ctx, allBuckets: true })(hover);
+      expect(rows.map(({ label, value }) => [label, value])).toEqual(both);
+    }
+  );
+
   it('shows the start of the column in the header, and the end for a heatmap-cells frame', () => {
-    expect(buildBinnedHeatmapSyncedTooltip(data, ctx)(4)?.header.value).toBe('0');
-    expect(buildBinnedHeatmapSyncedTooltip({ ...data, xHeaderAtEnd: true }, ctx)(4)?.header.value).toBe('10');
+    expect(buildBinnedHeatmapSyncedTooltip(data, ctx)(4, Number)?.header.value).toBe('0');
+    expect(buildBinnedHeatmapSyncedTooltip({ ...data, xHeaderAtEnd: true }, ctx)(4, Number)?.header.value).toBe('10');
   });
 
   it('gives no tooltip out of the columns, or in a column with no value', () => {

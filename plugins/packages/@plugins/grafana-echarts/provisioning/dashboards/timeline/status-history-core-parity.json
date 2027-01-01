@@ -2736,6 +2736,211 @@
       ],
       "title": "echarts: Page size 2",
       "type": "grafana-echartsstatushistory-panel"
+    },
+    {
+      "type": "status-history",
+      "title": "core: One-click data links",
+      "description": "A-series1 has a one-click link. A hover shows \"Click to open\" and the link of the cell, and a click opens it in a new tab. The other lanes have an ordinary link, which is in the pinned tooltip.",
+      "id": 19,
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "panelId": 16,
+          "refId": "A",
+          "withTransforms": true
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 135,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "percentage",
+            "steps": [
+              {
+                "color": "green"
+              },
+              {
+                "color": "#EAB839",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short",
+          "links": [
+            {
+              "title": "Open the dashboard",
+              "url": "/d/echarts-state-timeline-parity"
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "A-series1"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "State timeline of ${__field.name}",
+                    "url": "/d/echarts-state-timeline-parity",
+                    "targetBlank": true,
+                    "oneClick": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showValue": "always"
+      }
+    },
+    {
+      "type": "grafana-echartsstatushistory-panel",
+      "title": "echarts: One-click data links",
+      "description": "A-series1 has a one-click link. A hover shows \"Click to open\" and the link of the cell, and a click opens it in a new tab. The other lanes have an ordinary link, which is in the pinned tooltip.",
+      "id": 115,
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "targets": [
+        {
+          "panelId": 16,
+          "refId": "A",
+          "withTransforms": true
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 135,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "percentage",
+            "steps": [
+              {
+                "color": "green"
+              },
+              {
+                "color": "#EAB839",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "short",
+          "links": [
+            {
+              "title": "Open the dashboard",
+              "url": "/d/echarts-state-timeline-parity"
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "A-series1"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "State timeline of ${__field.name}",
+                    "url": "/d/echarts-state-timeline-parity",
+                    "targetBlank": true,
+                    "oneClick": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showValue": "always"
+      }
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "900 points are more than half of the panel width, so the panel shows the message of core and no chart. Make the panel wider than 1800 px to see the cells.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 144
+      },
+      "id": 20,
+      "maxDataPoints": 900,
+      "options": {},
+      "targets": [
+        {
+          "refId": "A",
+          "scenarioId": "random_walk",
+          "seriesCount": 1
+        }
+      ],
+      "title": "core: Too many points",
+      "type": "status-history"
+    },
+    {
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Dashboard --"
+      },
+      "description": "900 points are more than half of the panel width, so the panel shows the message of core and no chart. Make the panel wider than 1800 px to see the cells.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 144
+      },
+      "id": 116,
+      "options": {},
+      "targets": [
+        {
+          "panelId": 20,
+          "refId": "A",
+          "withTransforms": true
+        }
+      ],
+      "title": "echarts: Too many points",
+      "type": "grafana-echartsstatushistory-panel"
     }
   ],
   "preload": false,

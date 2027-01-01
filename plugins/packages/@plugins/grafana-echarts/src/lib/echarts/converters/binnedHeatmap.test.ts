@@ -1,6 +1,8 @@
-import { type DataFrame, DataFrameType, FieldType, toDataFrame } from '@grafana/data';
+import { type DataFrame, DataFrameType, FieldType, type Labels, toDataFrame } from '@grafana/data';
+import { HeatmapCellLayout } from '@grafana/schema';
 import {
   type BinnedHeatmapCell,
+  type BinnedHeatmapData,
   type BinnedHeatmapRowsScale,
   frameToBinnedHeatmap,
   isBinnedHeatmapFrame,
@@ -46,10 +48,10 @@ describe('frameToBinnedHeatmap - heatmap-rows', () => {
     // 3 buckets x 2 timestamps.
     expect(result!.cells).toHaveLength(6);
 
-    expect(findCell(result!.cells, 1, 0)).toMatchObject({ xStart: 1, xEnd: 2, yStart: 0, yEnd: 10, value: 5 });
-    expect(findCell(result!.cells, 1, 10)).toMatchObject({ yStart: 10, yEnd: 20, value: 7 });
+    expect(findCell(result!.cells, 0, 0)).toMatchObject({ xStart: 0, xEnd: 1, yStart: 0, yEnd: 10, value: 5 });
+    expect(findCell(result!.cells, 0, 10)).toMatchObject({ yStart: 10, yEnd: 20, value: 7 });
     // The +Inf top bucket reuses the previous bucket height (10) so it stays finite.
-    expect(findCell(result!.cells, 1, 20)).toMatchObject({ yStart: 20, yEnd: 30, value: 9 });
+    expect(findCell(result!.cells, 0, 20)).toMatchObject({ yStart: 20, yEnd: 30, value: 9 });
   });
 
   it('marks le rows on the auto scale as ordinal, and linear rows as not', () => {
@@ -59,9 +61,9 @@ describe('frameToBinnedHeatmap - heatmap-rows', () => {
     expect(frameToBinnedHeatmap([rowsFrame()], undefined, linear)!.ordinalRows).toBe(false);
   });
 
-  it('spans X cells by the smallest timestamp gap', () => {
+  it('ends each cell at the time of its sample, one smallest timestamp gap wide, as core', () => {
     const result = frameToBinnedHeatmap([rowsFrame()], undefined, linear);
-    expect(findCell(result!.cells, 2, 0)).toMatchObject({ xStart: 2, xEnd: 3 });
+    expect(findCell(result!.cells, 1, 0)).toMatchObject({ xStart: 1, xEnd: 2 });
   });
 
   it('reports value and bucket ranges on a linear scale', () => {
@@ -92,11 +94,11 @@ describe('frameToBinnedHeatmap - heatmap-rows', () => {
     const result = frameToBinnedHeatmap([rowsFrame()]);
     expect(result!.yLabelPlacement).toBe('bound');
     expect(result!.yScale).toBeUndefined();
-    // `lowerLabel` is the lower bound in the tooltip. As in core, the first bucket starts at "0.0".
+    // `boundLabels` are the bounds in the tooltip. As in core, the first bucket starts at "0.0".
     expect(result!.yBuckets).toEqual([
-      { start: 0, end: 1, label: '10', lowerLabel: '0.0' },
-      { start: 1, end: 2, label: '20', lowerLabel: '10' },
-      { start: 2, end: 3, label: '+Inf', lowerLabel: '20' },
+      { start: 0, end: 1, label: '10', boundLabels: ['0.0', '10'] },
+      { start: 1, end: 2, label: '20', boundLabels: ['10', '20'] },
+      { start: 2, end: 3, label: '+Inf', boundLabels: ['20', '+Inf'] },
     ]);
   });
 
@@ -171,6 +173,11 @@ describe('frameToBinnedHeatmap - heatmap-rows', () => {
     expect(findCell(result!.cells, 2, 10)).toMatchObject({ xStart: 2, xEnd: 3, yStart: 10, yEnd: 20, value: 8 });
     // A numeric X field drives a value axis, not a time axis.
     expect(result!.xIsTime).toBe(false);
+    expect(result).toMatchObject({ xHeaderAtEnd: false, xEndInclusive: false });
+  });
+
+  it('puts the time of the sample at the end of the cell, for the tooltip header and the synced tooltip', () => {
+    expect(frameToBinnedHeatmap([rowsFrame()])).toMatchObject({ xHeaderAtEnd: true, xEndInclusive: true });
   });
 
   it('falls back to unit-height index buckets when no le labels exist', () => {
@@ -184,14 +191,86 @@ describe('frameToBinnedHeatmap - heatmap-rows', () => {
     });
 
     const result = frameToBinnedHeatmap([frame]);
-    expect(findCell(result!.cells, 1, 0)).toMatchObject({ yStart: 0, yEnd: 1, value: 3 });
-    expect(findCell(result!.cells, 1, 1)).toMatchObject({ yStart: 1, yEnd: 2, value: 4 });
+    expect(findCell(result!.cells, 0, 0)).toMatchObject({ yStart: 0, yEnd: 1, value: 3 });
+    expect(findCell(result!.cells, 0, 1)).toMatchObject({ yStart: 1, yEnd: 2, value: 4 });
     // No le labels: rows are ordinal, labelled by field name at their center.
     expect(result!.yLabelPlacement).toBe('center');
     expect(result!.yBuckets).toEqual([
       { start: 0, end: 1, label: 'a', isName: true },
       { start: 1, end: 2, label: 'b', isName: true },
     ]);
+  });
+});
+
+describe('frameToBinnedHeatmap - tick alignment of heatmap-rows', () => {
+  const { auto, le, ge, unknown } = HeatmapCellLayout;
+  const rowsFrame = (labels: Labels[]) =>
+    toDataFrame({
+      meta: { type: DataFrameType.HeatmapRows },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1] },
+        ...labels.map((label) => ({ name: 'Value', type: FieldType.number, values: [1], labels: label })),
+      ],
+    });
+  const rows = (name: string, values: string[]) => rowsFrame(values.map((value) => ({ [name]: value })));
+  const leRows = rows('le', ['0.1', '0.5', '1', '+Inf']);
+  const geRows = rows('ge', ['0', '0.1', '0.5', '1']);
+  const numberRows = rows('bucket', ['10', '20', '40', '80']);
+
+  it.each<[string, DataFrame, HeatmapCellLayout | undefined, BinnedHeatmapData['yLabelPlacement'], string[]]>([
+    ['le', leRows, undefined, 'bound', ['0.0-0.1', '0.1-0.5', '0.5-1', '1-+Inf']],
+    ['le', leRows, auto, 'bound', ['0.0-0.1', '0.1-0.5', '0.5-1', '1-+Inf']],
+    ['le', leRows, le, 'bound', ['0.0-0.1', '0.1-0.5', '0.5-1', '1-+Inf']],
+    ['le', leRows, unknown, 'center', ['0.1', '0.5', '1', '+Inf']],
+    ['le', leRows, ge, 'lowerBound', ['0.1-0.5', '0.5-1', '1-+Inf', '+Inf-+Inf']],
+    ['ge', geRows, auto, 'lowerBound', ['0-0.1', '0.1-0.5', '0.5-1', '1-+Inf']],
+    ['ge', geRows, le, 'bound', ['-Inf-0', '0-0.1', '0.1-0.5', '0.5-1']],
+    ['ge', geRows, unknown, 'center', ['0', '0.1', '0.5', '1']],
+    ['ge', geRows, ge, 'lowerBound', ['0-0.1', '0.1-0.5', '0.5-1', '1-+Inf']],
+    ['other number', numberRows, auto, 'center', ['10', '20', '40', '80']],
+    ['other number', numberRows, le, 'bound', ['-Inf-10', '10-20', '20-40', '40-80']],
+    ['other number', numberRows, ge, 'lowerBound', ['10-20', '20-40', '40-80', '80-+Inf']],
+  ])('gives the bounds of rows with %s labels (%#)', (_name, frame, layout, placement, bounds) => {
+    const { yLabelPlacement, yBuckets } = frameToBinnedHeatmap([frame], undefined, { layout })!;
+
+    expect(yLabelPlacement).toBe(placement);
+    expect(yBuckets.map((bucket) => bucket.boundLabels?.join('-'))).toEqual(bounds);
+  });
+
+  it.each([
+    [auto, 'center'],
+    [le, 'bound'],
+    [unknown, 'center'],
+    [ge, 'lowerBound'],
+  ])('keeps the names of rows with a text label (%s)', (layout, placement) => {
+    const { yLabelPlacement, yBuckets } = frameToBinnedHeatmap([rows('pod', ['a', 'b'])], undefined, { layout })!;
+
+    expect(yLabelPlacement).toBe(placement);
+    expect(yBuckets).toEqual([
+      { start: 0, end: 1, label: 'a', isName: true },
+      { start: 1, end: 2, label: 'b', isName: true },
+    ]);
+  });
+
+  it.each<[string, Labels[], BinnedHeatmapData['yLabelPlacement']]>([
+    ['le', [{ le: '0.1' }, { pod: 'a' }, { le: '1' }], 'bound'],
+    ['ge', [{ ge: '0' }, { pod: 'a' }], 'lowerBound'],
+    ['text', [{ pod: 'a' }, { le: '0.1' }, { le: '1' }], 'center'],
+  ])('takes the alignment of mixed rows from the %s label of the first row', (_name, labels, placement) => {
+    expect(frameToBinnedHeatmap([rowsFrame(labels)])!.yLabelPlacement).toBe(placement);
+  });
+
+  it('puts the labels at the center when two frames have different alignments', () => {
+    const named = toDataFrame({
+      meta: { type: DataFrameType.HeatmapRows },
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1] },
+        { name: 'a', type: FieldType.number, values: [1] },
+      ],
+    });
+
+    expect(frameToBinnedHeatmap([leRows, named])!.yLabelPlacement).toBe('center');
+    expect(frameToBinnedHeatmap([leRows, named], undefined, { layout: ge })!.yLabelPlacement).toBe('lowerBound');
   });
 });
 
@@ -263,6 +342,16 @@ describe('frameToBinnedHeatmap - dense heatmap-cells (core calculation output)',
       [4, 6],
     ]);
     expect(result!.yScale).toEqual({ type: 'linear' });
+  });
+
+  it('keeps every cell and one bucket per Y bound when no filter is set', () => {
+    const result = frameToBinnedHeatmap([dense()]);
+    expect(result!.cells.map((cell) => cell.value)).toEqual([0, 3, 1, 2, 0, 5]);
+    expect(result!.yBuckets.map(({ start, end }) => [start, end])).toEqual([
+      [1, 2],
+      [2, 4],
+      [4, 6],
+    ]);
   });
 
   it('reads a log scale from the yMin field config and extends the top bucket by ratio', () => {
@@ -557,8 +646,8 @@ describe('frameToBinnedHeatmap - one number field per frame', () => {
     expect(result!.yBuckets.map((bucket) => bucket.end)).toEqual([1, 2]);
     // Two rows x two timestamps, no cell sharing a position with another frame.
     expect(result!.cells).toHaveLength(4);
-    expect(findCell(result!.cells, 1, 0)).toMatchObject({ value: 1, yEnd: 1 });
-    expect(findCell(result!.cells, 1, 1)).toMatchObject({ value: 3, yEnd: 2 });
+    expect(findCell(result!.cells, 0, 0)).toMatchObject({ value: 1, yEnd: 1 });
+    expect(findCell(result!.cells, 0, 1)).toMatchObject({ value: 3, yEnd: 2 });
     expect(new Set(result!.cells.map((cell) => `${cell.yStart}`)).size).toBe(2);
   });
 
@@ -581,7 +670,7 @@ describe('frameToBinnedHeatmap - one number field per frame', () => {
     expect(result!.yBuckets.map((bucket) => bucket.label)).toEqual(['first-A', 'first-B', 'second-A', 'second-B']);
     expect(result!.yBuckets.map((bucket) => bucket.start)).toEqual([0, 1, 2, 3]);
     expect(result!.yBuckets.map((bucket) => bucket.end)).toEqual([1, 2, 3, 4]);
-    expect(findCell(result!.cells, 1, 2)).toMatchObject({ value: 5, yEnd: 3 });
+    expect(findCell(result!.cells, 0, 2)).toMatchObject({ value: 5, yEnd: 3 });
   });
 
   it('keeps the single frame layout', () => {
@@ -589,7 +678,7 @@ describe('frameToBinnedHeatmap - one number field per frame', () => {
 
     expect(result!.yBuckets.map((bucket) => bucket.start)).toEqual([0]);
     expect(result!.yBuckets.map((bucket) => bucket.end)).toEqual([1]);
-    expect(findCell(result!.cells, 1, 0)).toMatchObject({ yStart: 0, yEnd: 1, value: 1 });
+    expect(findCell(result!.cells, 0, 0)).toMatchObject({ yStart: 0, yEnd: 1, value: 1 });
   });
 
   it('joins one-field frames on a numeric X field when there is no time field', () => {
@@ -659,9 +748,9 @@ describe('frameToBinnedHeatmap - one number field per frame with le labels', () 
     expect(result!.yBuckets.map((bucket) => bucket.start)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(result!.yBuckets.map((bucket) => bucket.end)).toEqual([1, 2, 3, 4, 5, 6]);
     // As in core, the merged rows use the previous series label as the lower bound.
-    expect(result!.yBuckets.map((bucket) => bucket.lowerLabel)).toEqual(['0.0', '0', '1', '2', '3', '4']);
+    expect(result!.yBuckets.map((bucket) => bucket.boundLabels?.[0])).toEqual(['0.0', '0', '1', '2', '3', '4']);
     expect(new Set(result!.cells.map((cell) => cell.yStart)).size).toBe(6);
-    expect(findCell(result!.cells, 1, 2)).toMatchObject({ yStart: 2, yEnd: 3, value: 3 });
+    expect(findCell(result!.cells, 0, 2)).toMatchObject({ yStart: 2, yEnd: 3, value: 3 });
   });
 
   it.each<[string, BinnedHeatmapRowsScale]>([
@@ -689,6 +778,31 @@ describe('frameToBinnedHeatmap - one number field per frame with le labels', () 
     expect(
       result!.cells.map(({ xStart, xEnd, yStart, yEnd, value }) => ({ xStart, xEnd, yStart, yEnd, value }))
     ).toEqual(expected!.cells.map(({ xStart, xEnd, yStart, yEnd, value }) => ({ xStart, xEnd, yStart, yEnd, value })));
+  });
+
+  it('gives the link of a cell its row in the source frame when the le frames have different times', () => {
+    const frames = [
+      { le: '1', times: [1, 2, 3], values: [11, 12, 13] },
+      { le: '5', times: [2, 3], values: [22, 23] },
+    ].map(({ le, times, values }) =>
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: times },
+          { name: 'count', type: FieldType.number, values, labels: { le } },
+        ],
+      })
+    );
+    for (const { fields } of frames) {
+      const [, count] = fields;
+      count.getLinks = ({ valueRowIndex }) => [
+        { href: '', title: String(count.values[valueRowIndex!]), target: undefined, origin: count },
+      ];
+    }
+    const cells = frameToBinnedHeatmap(frames)!.cells.filter(({ value }) => value != null);
+    expect(cells.map(({ value }) => value)).toEqual([11, 12, 13, 22, 23]);
+    expect(cells.map(({ field, rowIndex }) => field.getLinks!({ valueRowIndex: rowIndex })[0].title)).toEqual(
+      cells.map(({ value }) => String(value))
+    );
   });
 
   it('sorts one-field le frames and uses their le bounds on linear and log scales', () => {
@@ -867,7 +981,7 @@ describe('frameToBinnedHeatmap - one number field per frame with le labels', () 
     });
     const result = frameToBinnedHeatmap([leFrame('1', 1), leFrame('2', 2), histogram, leFrame('5', 5)]);
 
-    expect(result!.yBuckets.find((bucket) => bucket.label === '5')).toMatchObject({ lowerLabel: '2' });
+    expect(result!.yBuckets.find((bucket) => bucket.label === '5')).toMatchObject({ boundLabels: ['2', '5'] });
   });
 
   it('does not take the lower label from a cells frame that takes no row', () => {
@@ -883,7 +997,7 @@ describe('frameToBinnedHeatmap - one number field per frame with le labels', () 
     });
     const result = frameToBinnedHeatmap([leFrame('1', 1), cells, leFrame('3', 3)]);
 
-    expect(result!.yBuckets.find((bucket) => bucket.label === '3')).toMatchObject({ lowerLabel: '1' });
+    expect(result!.yBuckets.find((bucket) => bucket.label === '3')).toMatchObject({ boundLabels: ['1', '3'] });
   });
 
   it('clears the lower label after a named row', () => {
@@ -896,6 +1010,6 @@ describe('frameToBinnedHeatmap - one number field per frame with le labels', () 
     });
     const result = frameToBinnedHeatmap([leFrame('1', 1), named, leFrame('3', 3)]);
 
-    expect(result!.yBuckets.find((bucket) => bucket.label === '3')).toMatchObject({ lowerLabel: '0.0' });
+    expect(result!.yBuckets.find((bucket) => bucket.label === '3')).toMatchObject({ boundLabels: ['0.0', '3'] });
   });
 });

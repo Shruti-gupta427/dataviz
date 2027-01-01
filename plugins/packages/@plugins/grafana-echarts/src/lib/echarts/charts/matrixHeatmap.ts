@@ -1,11 +1,11 @@
 import { getDisplayProcessor } from '@grafana/data';
-import { type GridOption } from 'echarts/types/dist/shared';
 import { type XAXisOption, type YAXisOption } from 'echarts/types/src/coord/cartesian/AxisModel';
 import { type HeatmapSeriesType } from 'editor/types';
-import { frameToMatrixHeatmap } from 'lib/echarts/converters/matrixHeatmap';
+import { frameToMatrixHeatmap, type MatrixHeatmapData } from 'lib/echarts/converters/matrixHeatmap';
 import { getHeatmapGrid } from 'lib/echarts/grid/grid';
 import { cartesianCategoryDefaultOptions, getCartesianAxisStyle, mergeAxisStyle } from 'lib/echarts/options/cartesian';
-import { getMatrixHeatmapSeries, getMatrixHeatmapVisualMap } from 'lib/echarts/options/matrixHeatmap';
+import { getHeatmapColorScaleOption } from 'lib/echarts/options/heatmapVisualMap';
+import { getMatrixHeatmapColorScaleLegend, getMatrixHeatmapSeries } from 'lib/echarts/options/matrixHeatmap';
 import { getDefaultShortValueFieldConfig } from 'lib/grafana/fields/fieldConfig';
 import { type BaseOptionParts, type ChartContext, type EChartMatrixHeatmapOption } from './types';
 
@@ -22,7 +22,7 @@ import { type BaseOptionParts, type ChartContext, type EChartMatrixHeatmapOption
  */
 export function buildMatrixHeatmapOption(
   ctx: ChartContext<HeatmapSeriesType>,
-  { isGrafanaLegend }: BaseOptionParts
+  base: BaseOptionParts
 ): EChartMatrixHeatmapOption | null {
   const { theme, options, timeZone, formatValue } = ctx;
   const data = frameToMatrixHeatmap(ctx.frames, theme);
@@ -32,7 +32,6 @@ export function buildMatrixHeatmapOption(
     return null;
   }
 
-  const placement = options.heatmapColorScale?.placement ?? 'right';
   const axisStyle = getCartesianAxisStyle(theme);
 
   const xAxis = mergeAxisStyle<XAXisOption>(cartesianCategoryDefaultOptions.xAxis, axisStyle, {
@@ -45,17 +44,9 @@ export function buildMatrixHeatmapOption(
     zlevel: options.zLevel?.axis,
   });
 
-  const vizLegendOptions = isGrafanaLegend ? undefined : options.legend;
-  const grid: GridOption = getHeatmapGrid(placement, vizLegendOptions);
-
-  const formatDisplayValue = getDisplayProcessor({
-    timeZone,
-    theme,
-    field: getDefaultShortValueFieldConfig(data.xField),
-  });
   return {
     ...cartesianCategoryDefaultOptions,
-    grid,
+    ...buildMatrixColorScaleOption(ctx, data, base),
     xAxis,
     yAxis,
     series: [
@@ -65,13 +56,32 @@ export function buildMatrixHeatmapOption(
         options.zLevel?.series
       ),
     ],
-    visualMap: getMatrixHeatmapVisualMap({
-      data,
-      theme,
-      seriesIndex: 0,
-      scheme: options.heatmapColorScheme,
-      placement,
-      formatDisplayValue,
-    }),
+  };
+}
+
+function buildMatrixColorScaleOption(
+  { theme, options, timeZone }: ChartContext<HeatmapSeriesType>,
+  data: MatrixHeatmapData,
+  { isGrafanaLegend, plotWidth, plotHeight }: BaseOptionParts
+): EChartMatrixHeatmapOption {
+  const formatDisplayValue = getDisplayProcessor({
+    timeZone,
+    theme,
+    field: getDefaultShortValueFieldConfig(data.xField),
+  });
+  const colorScaleLegend = getMatrixHeatmapColorScaleLegend({
+    data,
+    theme,
+    seriesIndex: 0,
+    scheme: options.heatmapColorScheme,
+    placement: options.heatmapColorScale?.placement,
+    width: options.heatmapColorScale?.width,
+    plotWidth,
+    plotHeight,
+    formatDisplayValue,
+  });
+  return {
+    grid: getHeatmapGrid(colorScaleLegend, isGrafanaLegend ? undefined : options.legend),
+    ...getHeatmapColorScaleOption(colorScaleLegend),
   };
 }

@@ -28,6 +28,7 @@ describe('getHeatmapLayers', () => {
       blur: 15,
       colors: DEFAULT_HEATMAP_COLORS,
       layerIndex: 0,
+      opacity: 1,
       // The tooltip is on when unset, as core.
       name: 'H',
       tooltip: true,

@@ -4040,8 +4040,8 @@
     },
     {
       "type": "geomap",
-      "title": "Core Geomap: GeoJSON: US states, a style rule",
-      "description": "A GeoJSON layer of `public/maps/usa-states.geojson`. The default style is blue at opacity 0.3. A rule draws each state with a `density` above 200 in red at opacity 0.6.",
+      "title": "Core Geomap: GeoJSON: US states, a style rule, markers over the states",
+      "description": "A GeoJSON layer of `public/maps/usa-states.geojson`. The default style is blue at opacity 0.3. A rule draws each state with a `density` above 200 in red at opacity 0.6. A markers layer of three cities is over the states. A hover on a state shows its properties, and a hover on a city shows the city. A click pins the tooltip.",
       "datasource": {
         "type": "grafana-testdata-datasource",
         "uid": "trlxrdZVk"
@@ -4102,6 +4102,49 @@
               ]
             },
             "tooltip": true
+          },
+          {
+            "type": "markers",
+            "name": "Cities",
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 5,
+                  "min": 2,
+                  "max": 15
+                },
+                "color": {
+                  "fixed": "dark-green"
+                },
+                "opacity": 0.4,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "symbolAlign": {
+                  "horizontal": "center",
+                  "vertical": "center"
+                },
+                "textConfig": {
+                  "fontSize": 12,
+                  "textAlign": "center",
+                  "textBaseline": "middle",
+                  "offsetX": 0,
+                  "offsetY": 0
+                },
+                "rotation": {
+                  "fixed": 0,
+                  "mode": "mod",
+                  "min": -360,
+                  "max": 360
+                }
+              }
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
           }
         ],
         "tooltip": {
@@ -4116,14 +4159,14 @@
           },
           "refId": "A",
           "scenarioId": "csv_content",
-          "csvContent": "name,lat,lon\nnone,0,0"
+          "csvContent": "name,lat,lon\nDenver,39.7392,-104.9903\nChicago,41.8781,-87.6298\nAustin,30.2672,-97.7431"
         }
       ]
     },
     {
       "type": "grafana-echartsgeo-panel",
-      "title": "ECharts Geo: GeoJSON: US states, a style rule",
-      "description": "A GeoJSON layer of `public/maps/usa-states.geojson`. The default style is blue at opacity 0.3. A rule draws each state with a `density` above 200 in red at opacity 0.6.",
+      "title": "ECharts Geo: GeoJSON: US states, a style rule, markers over the states",
+      "description": "A GeoJSON layer of `public/maps/usa-states.geojson`. The default style is blue at opacity 0.3. A rule draws each state with a `density` above 200 in red at opacity 0.6. A markers layer of three cities is over the states. A hover on a state shows its properties, and a hover on a city shows the city. A click pins the tooltip.",
       "datasource": {
         "type": "grafana-testdata-datasource",
         "uid": "trlxrdZVk"
@@ -4175,6 +4218,49 @@
               ]
             },
             "tooltip": true
+          },
+          {
+            "type": "markers",
+            "name": "Cities",
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 5,
+                  "min": 2,
+                  "max": 15
+                },
+                "color": {
+                  "fixed": "dark-green"
+                },
+                "opacity": 0.4,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "symbolAlign": {
+                  "horizontal": "center",
+                  "vertical": "center"
+                },
+                "textConfig": {
+                  "fontSize": 12,
+                  "textAlign": "center",
+                  "textBaseline": "middle",
+                  "offsetX": 0,
+                  "offsetY": 0
+                },
+                "rotation": {
+                  "fixed": 0,
+                  "mode": "mod",
+                  "min": -360,
+                  "max": 360
+                }
+              }
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
           }
         ],
         "seriesType": "map"
@@ -4187,7 +4273,7 @@
           },
           "refId": "A",
           "scenarioId": "csv_content",
-          "csvContent": "name,lat,lon\nnone,0,0"
+          "csvContent": "name,lat,lon\nDenver,39.7392,-104.9903\nChicago,41.8781,-87.6298\nAustin,30.2672,-97.7431"
         }
       ]
     },
@@ -4484,6 +4570,201 @@
       "targets": [
         {
           "datasource": { "type": "grafana-testdata-datasource", "uid": "trlxrdZVk" },
+          "refId": "A",
+          "scenarioId": "csv_content",
+          "csvContent": "name,lat,lon,speed\nLisbon,38.7223,-9.1393,10\nMadrid,40.4168,-3.7038,20\nParis,48.8566,2.3522,30\nBerlin,52.52,13.405,40\nWarsaw,52.2297,21.0122,50\nVienna,48.21,16.37,60\nRome,41.9028,12.4964,70\nAthens,37.9838,23.7275,80"
+        }
+      ]
+    },
+    {
+      "type": "geomap",
+      "title": "Core Geomap: layer opacity",
+      "description": "A GeoJSON layer, a heatmap layer and a route layer, each with the layer option `opacity` 0.4. The map stays visible below them.",
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 0,
+        "y": 253
+      },
+      "id": 47,
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "europe",
+          "lat": 46,
+          "lon": 14,
+          "zoom": 4
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "Basemap"
+        },
+        "layers": [
+          {
+            "type": "geojson",
+            "name": "Countries",
+            "opacity": 0.4,
+            "config": {
+              "src": "public/maps/countries.geojson",
+              "style": {
+                "color": {
+                  "fixed": "blue"
+                },
+                "opacity": 0.8
+              }
+            },
+            "tooltip": true
+          },
+          {
+            "type": "heatmap",
+            "name": "Heat",
+            "opacity": 0.4,
+            "config": {
+              "radius": 20,
+              "blur": 15
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
+          },
+          {
+            "type": "route",
+            "name": "Route",
+            "opacity": 0.4,
+            "config": {
+              "arrow": 1,
+              "style": {
+                "color": {
+                  "fixed": "dark-red"
+                },
+                "size": {
+                  "fixed": 10
+                },
+                "opacity": 1,
+                "lineWidth": 10
+              }
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "A",
+          "scenarioId": "csv_content",
+          "csvContent": "name,lat,lon,speed\nLisbon,38.7223,-9.1393,10\nMadrid,40.4168,-3.7038,20\nParis,48.8566,2.3522,30\nBerlin,52.52,13.405,40\nWarsaw,52.2297,21.0122,50\nVienna,48.21,16.37,60\nRome,41.9028,12.4964,70\nAthens,37.9838,23.7275,80"
+        }
+      ]
+    },
+    {
+      "type": "grafana-echartsgeo-panel",
+      "title": "ECharts Geo: layer opacity",
+      "description": "A GeoJSON layer, a heatmap layer and a route layer, each with the layer option `opacity` 0.4. The map stays visible below them.",
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 12,
+        "y": 253
+      },
+      "id": 48,
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "europe",
+          "lat": 46,
+          "lon": 14,
+          "zoom": 4
+        },
+        "layers": [
+          {
+            "type": "geojson",
+            "name": "Countries",
+            "opacity": 0.4,
+            "config": {
+              "src": "public/maps/countries.geojson",
+              "style": {
+                "color": {
+                  "fixed": "blue"
+                },
+                "opacity": 0.8
+              }
+            },
+            "tooltip": true
+          },
+          {
+            "type": "heatmap",
+            "name": "Heat",
+            "opacity": 0.4,
+            "config": {
+              "radius": 20,
+              "blur": 15
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
+          },
+          {
+            "type": "route",
+            "name": "Route",
+            "opacity": 0.4,
+            "config": {
+              "arrow": 1,
+              "style": {
+                "color": {
+                  "fixed": "dark-red"
+                },
+                "size": {
+                  "fixed": 10
+                },
+                "opacity": 1,
+                "lineWidth": 10
+              }
+            },
+            "location": {
+              "mode": "auto"
+            },
+            "tooltip": true
+          }
+        ],
+        "seriesType": "map"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
           "refId": "A",
           "scenarioId": "csv_content",
           "csvContent": "name,lat,lon,speed\nLisbon,38.7223,-9.1393,10\nMadrid,40.4168,-3.7038,20\nParis,48.8566,2.3522,30\nBerlin,52.52,13.405,40\nWarsaw,52.2297,21.0122,50\nVienna,48.21,16.37,60\nRome,41.9028,12.4964,70\nAthens,37.9838,23.7275,80"

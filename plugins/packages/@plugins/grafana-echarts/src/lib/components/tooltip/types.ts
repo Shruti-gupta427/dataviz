@@ -1,3 +1,4 @@
+import { type Field, type LinkModel } from '@grafana/data';
 import { type ECElementEvent } from 'echarts/core';
 import { type SeriesPoints } from 'lib/echarts/tooltip/proximity';
 import {
@@ -13,6 +14,11 @@ export interface TooltipAnchor {
   y: number;
   width: number;
   height: number;
+}
+
+export interface OneClickLink {
+  source: NonNullable<TooltipModel['source']>;
+  link: LinkModel<Field>;
 }
 
 export interface EChartsTooltipState {
@@ -54,6 +60,10 @@ export interface EChartsTooltipState {
   activeSeriesIndex: number | null;
   /** The tooltip shows the time of another panel (see `useCursorSync`), not a hover of this panel. */
   synced?: boolean;
+  /** The heatmap cell under the pointer, from the `info` of its element. With an overlay, the "All" model has none. */
+  itemSource?: TooltipModel['source'];
+  /** The link that a click opens. Made on hover and kept, because Grafana empties the arrays of the replaced data. */
+  oneClick?: OneClickLink;
 }
 
 export interface EChartsTooltipOptions {
@@ -77,6 +87,11 @@ export interface EChartsTooltipController {
   sink: TooltipSink;
   /** Report the resolved ECharts tooltip `trigger` after each `setOption` (drives hide behavior). */
   reportTrigger: (trigger: EChartsTooltipTrigger) => void;
+  /**
+   * End the emphasis of the hovered or pinned mark. Call it before `setOption`, and call the function that it returns
+   * after the draw, which starts the emphasis again.
+   */
+  suspendEmphasis: () => () => void;
   /** Dismiss a pinned tooltip (used by the overlay's close affordances). */
   dismiss: () => void;
   /** The pointer is on the tooltip (`true`), or left it. Keeps the tooltip of an annotation open under the pointer. */
@@ -92,6 +107,8 @@ export interface EChartsTooltipController {
    * tooltip pins the item that the last hover found.
    */
   pinAt: (target: { seriesIndex: number; dataIndex: number } | null, offset: [number, number]) => void;
+  /** Opens the one-click link of the hovered item, for a tap. Returns `false` when there is none, so the tap pins. */
+  openOneClickLink: () => boolean;
   /** Shows the tooltip at the time of another panel, at the client `position`. A pinned tooltip stays. */
   showSynced: (model: TooltipModel, position: { x: number; y: number }) => void;
   /** Hides the tooltip of `showSynced`. A tooltip of a hover of this panel stays. */

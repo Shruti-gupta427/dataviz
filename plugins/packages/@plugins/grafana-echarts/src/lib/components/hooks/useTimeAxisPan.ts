@@ -16,9 +16,10 @@ export function showAxisRange(
   chart: EChartsType,
   { from, to }: AbsoluteTimeRange,
   timeZone: string,
-  plotWidth: number
+  plotWidth: number,
+  tickTimes?: number[]
 ) {
-  const ticks = rangeTicks({ from, to }, timeZone, plotWidth);
+  const ticks = rangeTicks({ from, to }, timeZone, plotWidth, tickTimes);
   // The edge labels of the last range do not stay hidden.
   const axisLabel = { showMinLabel: undefined, showMaxLabel: undefined, ...ticks.axisLabel };
   // The hidden x axes of "Bar alignment" (`getBarAlignmentAxes`) have the range of the first x axis.
@@ -46,12 +47,14 @@ export function useTimeAxisPan(
   plotWidth: number,
   host?: TimeDrag,
   /** The px under the grid that hold the x-axis labels: `X_AXIS_LABEL_BAND` plus the lane offset. */
-  labelBand: number = X_AXIS_LABEL_BAND
+  labelBand: number = X_AXIS_LABEL_BAND,
+  /** The sample times that have the ticks (`ChartModule.getXTickTimes`). */
+  tickTimes?: number[]
 ): void {
-  const latest = useRef({ range, onChangeTimeRange, timeZone, plotWidth, host, labelBand });
+  const latest = useRef({ range, onChangeTimeRange, timeZone, plotWidth, host, labelBand, tickTimes });
   useEffect(() => {
-    latest.current = { range, onChangeTimeRange, timeZone, plotWidth, host, labelBand };
-  }, [range, onChangeTimeRange, timeZone, plotWidth, host, labelBand]);
+    latest.current = { range, onChangeTimeRange, timeZone, plotWidth, host, labelBand, tickTimes };
+  }, [range, onChangeTimeRange, timeZone, plotWidth, host, labelBand, tickTimes]);
   // True when the x axis shows a pan that the host has to answer. The host passes a null `chart` until then.
   const awaitsHost = useRef(false);
   // The host gave its answer. If it drew no new range, the x axis goes back. The effect runs after each render:
@@ -59,7 +62,7 @@ export function useTimeAxisPan(
   useEffect(() => {
     if (chart && awaitsHost.current) {
       awaitsHost.current = false;
-      showAxisRange(chart, range, timeZone, plotWidth);
+      showAxisRange(chart, range, timeZone, plotWidth, tickTimes);
     }
   });
 
@@ -71,7 +74,7 @@ export function useTimeAxisPan(
     let endDrag: (() => void) | undefined;
 
     const showRange = (shown: AbsoluteTimeRange) =>
-      showAxisRange(chart, shown, latest.current.timeZone, latest.current.plotWidth);
+      showAxisRange(chart, shown, latest.current.timeZone, latest.current.plotWidth, latest.current.tickTimes);
 
     const onHover = (event: { offsetX: number; offsetY: number }) => {
       if (endDrag === undefined && isOnXAxisLabels(chart, event.offsetX, event.offsetY, latest.current.labelBand)) {
@@ -110,7 +113,8 @@ export function useTimeAxisPan(
           start,
           latest.current.timeZone,
           latest.current.plotWidth,
-          latest.current.labelBand
+          latest.current.labelBand,
+          latest.current.tickTimes
         );
         preview?.show(rangeAt(e.clientX - downClientX));
       };

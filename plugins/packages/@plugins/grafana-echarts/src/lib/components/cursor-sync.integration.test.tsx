@@ -260,6 +260,32 @@ describe('shared crosshair and shared tooltip between panels', () => {
     expect(tooltipText()).toContain('mem50');
   });
 
+  it('shows each series at its own nearest point in the shared tooltip when the time steps differ', async () => {
+    const lineFrame = (name: string, x: number[], values: Array<number | null>) =>
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: x },
+          { name, type: FieldType.number, values },
+        ],
+      });
+    const frames = [
+      lineFrame('dense', times, [10, 20, 30]),
+      lineFrame('sparse', [times[0], to], [40, 50]),
+      lineFrame('gap', times, [60, null, 70]),
+    ];
+    const { other } = await renderSynced(DashboardCursorSync.Tooltip, {
+      frames,
+      seriesType: 'line',
+      family: 'cartesian',
+    });
+    await publish(other, hoverAt(times[1]));
+
+    expect(tooltipText()).toContain('dense20');
+    expect(tooltipText()).toContain('sparse40');
+    // The values next to the null are more than 15 px away.
+    expect(tooltipText()).not.toContain('gap');
+  });
+
   it('hides the crosshair and the tooltip when the other panel publishes a clear', async () => {
     const { other } = await renderSynced(DashboardCursorSync.Tooltip);
     await publish(other, hoverAt(times[1]));
@@ -356,10 +382,13 @@ describe('shared crosshair and shared tooltip between panels', () => {
     expect(crosshair().style.display).toBe('block');
   });
 
-  it('shows the buckets of the heatmap column at the time of another panel', async () => {
+  // Core Heatmap publishes the time of the sample, which is the end of the column.
+  it.each([
+    ['at the time of the sample', 0],
+    ['before the time of the sample', -60_000],
+  ])('shows the buckets of the heatmap column for another panel %s', async (_, offset) => {
     const { other } = await renderSynced(DashboardCursorSync.Tooltip, heatmapPanel);
-    const columnStart = leRowsFrame.fields[0].values[1];
-    await publish(other, hoverAt(columnStart + 60_000));
+    await publish(other, hoverAt(leRowsFrame.fields[0].values[1] + offset));
 
     expect(crosshair().style.display).toBe('block');
     expect(tooltipText()).toMatch(/Bucket 0\.0-1\s*4\s*Bucket 4-16\s*9\s*Bucket 16-\+Inf\s*2$/);

@@ -1,7 +1,9 @@
 import { debug, LOG_LEVELS } from 'development';
+import { type XYZoom } from 'lib/echarts/axes/types';
 import { type ChartContext, type EChartBuildOption } from 'lib/echarts/charts/types';
 import { type EChartsType } from 'lib/echarts/echarts';
 import { applyGeoView, type GeoViewState, readLiveGeoView } from 'lib/echarts/geo/liveView';
+import { applyHeatmapRange, type PickedHeatmapRange, watchHeatmapRange } from 'lib/echarts/options/heatmapRange';
 import { buildPanelChartOption } from 'lib/echarts/options/panelOption';
 import { getPlotRect } from 'lib/echarts/plotArea';
 import {
@@ -16,7 +18,7 @@ import {
   type RelationsViewState,
 } from 'lib/echarts/relations/options/view';
 import { applyForceLayoutHoverFade } from 'lib/echarts/relations/forceHoverFade';
-import { applyTreemapBreadcrumb, restoreTreemapRoot } from 'lib/echarts/treemapDrillDown';
+import { applyTreemapRoot } from 'lib/echarts/treemapDrillDown';
 import { type BrushSelection, DISABLE_TIME_BRUSH_ACTION, ENABLE_BRUSH_ACTIONS } from 'lib/echarts/timeBrush';
 import { getTooltipTrigger } from 'lib/echarts/tooltip/option';
 import { type TooltipSink } from 'lib/echarts/tooltip/types';
@@ -40,18 +42,24 @@ interface Options {
   rebuildOnResize?: boolean;
   /** True to give the build the grid width of the last draw (`BaseOptionParts.gridWidth`). A new width builds the option again. */
   measureGrid?: boolean;
-  /** True for a chart that picks its axis ticks from the plot size (`ChartModule.updateAxesOnResize`). */
+  /** True for a chart that picks its axis ticks or color scale from the size (`ChartModule.updateAxesOnResize`). */
   updateAxesOnResize?: boolean;
   /** The frame that the user zoomed into, for a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
   viewRoot?: string;
+  /** The limits of the axes after a drag zoom (`useXYZoom`). A new value builds the option again. */
+  zoom?: XYZoom;
   /** Receives hovered tooltip content; threaded into the option's formatters. */
   tooltipSink: TooltipSink;
   /** The time under the cursor, for a family whose tooltip needs the hovered point. */
   tooltipPointerTime?: () => number | null;
   /** Told the resolved `trigger` after each rebuild, which drives hide behavior. */
   reportTooltipTrigger: EChartsTooltipController['reportTrigger'];
+  /** Ends the emphasis of the hovered or pinned mark, and returns the function that starts it again. */
+  suspendEmphasis?: EChartsTooltipController['suspendEmphasis'];
   /** Keeps an interacted Relations view while empty states replace the chart. */
   relationsViewRef: RefObject<InteractedRelationsView | undefined>;
+  /** Keeps the picked range of the heatmap color scale while empty states replace the chart. */
+  heatmapRangeRef: RefObject<PickedHeatmapRange | undefined>;
   /** The node id of the treemap view root after a drill down (`useTreemapDrillDown`). */
   treemapRoot?: string;
   /** The live state of the chart instance that this instance replaced. */
@@ -93,6 +101,11 @@ function getGeoViewKey(chartContext: ChartContext): string | undefined {
   return chartContext.family === 'geo' ? JSON.stringify(chartContext.options.view ?? null) : undefined;
 }
 
+/** The start and end value of the heatmap color scale: a change of them gives the full scale again. */
+function getHeatmapRangeKey({ seriesType, options }: ChartContext): string | undefined {
+  return seriesType === 'heatmap' ? JSON.stringify([options.color?.min, options.color?.max]) : undefined;
+}
+
 /** Apply only the transient view to the newly built first series. */
 function applyRelationsView(option: EChartBuildOption, view: RelationsViewState): void {
   const first = Array.isArray(option.series) ? option.series[0] : option.series;
@@ -107,8 +120,9 @@ function applyRelationsView(option: EChartBuildOption, view: RelationsViewState)
   }
 }
 
-/** The axis components of the charts with `ChartModule.updateAxesOnResize`. */
-const AXIS_KEYS = ['xAxis', 'yAxis', 'singleAxis'];
+/** The components that a new plot size updates in the charts with `ChartModule.updateAxesOnResize`. */
+const REPLACED_ON_RESIZE = ['xAxis', 'yAxis', 'singleAxis', 'graphic'];
+const UPDATED_ON_RESIZE = [...REPLACED_ON_RESIZE, 'grid', 'visualMap'];
 
 /** The y axes of `option`, as a new list. */
 function listYAxes(option: ComposeOption<YAXisOption> | null): YAXisOption[] {
@@ -123,7 +137,8 @@ function listYAxes(option: ComposeOption<YAXisOption> | null): YAXisOption[] {
  * `chartContext` is memoized upstream (Panel.tsx), so this effect — and the
  * option build inside it — skips incidental hover, legend, and size re-renders.
  * With `rebuildOnResize`, a new plot size also builds the option again. With `measureGrid`, so does a
- * new grid width after a draw. With `updateAxesOnResize`, a new plot size replaces only the axes.
+ * new grid width after a draw. With `updateAxesOnResize`, a new plot size updates only the axes, the grid and the
+ * color scale.
  * Building in an effect rather than a `useMemo` keeps the work off the render path.
  */
 export function useChartOption(
@@ -140,10 +155,13 @@ export function useChartOption(
     measureGrid = false,
     updateAxesOnResize = false,
     viewRoot,
+    zoom,
     tooltipSink,
     tooltipPointerTime,
     reportTooltipTrigger,
+    suspendEmphasis,
     relationsViewRef,
+    heatmapRangeRef,
     treemapRoot,
     replacedStateRef,
     yAxesRef,
@@ -182,6 +200,7 @@ export function useChartOption(
     gridWidth,
     plotTop,
     viewRoot,
+    zoom,
     tooltipSink,
     tooltipPointerTime,
     reportTooltipTrigger,
@@ -209,6 +228,7 @@ export function useChartOption(
       gridWidth,
       plotTop,
       viewRoot,
+      zoom,
       tooltipSink,
       tooltipPointerTime,
       reportTooltipTrigger,
@@ -223,6 +243,7 @@ export function useChartOption(
     tooltipSink,
     tooltipPointerTime,
     viewRoot,
+    zoom,
   ]);
 
   // A size measured before its font loads uses the fallback font. Draw the panel again when the document
@@ -279,6 +300,19 @@ export function useChartOption(
     };
   }, [chart, geoViewKey]);
 
+  const heatmapRangeKey = getHeatmapRangeKey(chartContext);
+  useEffect(() => {
+    if (heatmapRangeRef.current?.key !== heatmapRangeKey) {
+      heatmapRangeRef.current = undefined;
+    }
+    if (!chart || heatmapRangeKey == null) {
+      return;
+    }
+    return watchHeatmapRange(chart, (range) => {
+      heatmapRangeRef.current = range && { key: heatmapRangeKey, range };
+    });
+  }, [chart, heatmapRangeKey, heatmapRangeRef]);
+
   useEffect(() => {
     if (!chart) {
       return;
@@ -313,7 +347,7 @@ export function useChartOption(
       return;
     }
 
-    applyTreemapBreadcrumb(option, treemapRoot);
+    applyTreemapRoot(option, treemapRoot);
 
     const retained = relationsViewRef.current;
     if (retained != null && retained.variant === variant && retained.view != null) {
@@ -326,6 +360,11 @@ export function useChartOption(
       geoViewRef.current = undefined;
     } else if (geoView != null) {
       applyGeoView(option, readLiveGeoView(chart) ?? replaced?.geoView ?? geoView.view);
+    }
+
+    // `notMerge` makes a new color scale. Give it the range that the user picked.
+    if (heatmapRangeRef.current) {
+      applyHeatmapRange(option, heatmapRangeRef.current.range);
     }
 
     // A new option with the same nodes, for example after a zoom or an option change, keeps the force layout.
@@ -346,6 +385,7 @@ export function useChartOption(
     // the update to the brush action below. Without it, `setOption` and the action each update and paint
     // the chart, which draws each element two times.
     const lazyUpdate = keepForceLayout || brushChart.current != null;
+    const resumeEmphasis = suspendEmphasis?.();
     chart.setOption(option, lazyUpdate ? { notMerge: true, lazyUpdate: true } : { notMerge: true });
     if (keepForceLayout) {
       restoreForcePositions(chart, option, forceLayout.positions);
@@ -359,20 +399,18 @@ export function useChartOption(
       // https://echarts.apache.org/en/api.html#echartsInstance.dispatchAction
       chart.dispatchAction(brushAction.current, { flush: true });
     }
-    // `notMerge` also resets the treemap view root, so set the drilled-down root again.
-    if (treemapRoot != null) {
-      restoreTreemapRoot(chart, option, treemapRoot);
-    }
+    resumeEmphasis?.();
     // Tell the tooltip controller the resolved trigger so it hides item tooltips
     // on `mouseout` but keeps axis ("All") tooltips open across the grid.
     current.reportTooltipTrigger(getTooltipTrigger(option));
-    // `tooltipSink`/`reportTooltipTrigger` are stable (see useEChartsTooltip), so
+    // `tooltipSink`/`reportTooltipTrigger`/`suspendEmphasis` are stable (see useEChartsTooltip), so
     // this effect still only re-runs on chart, context, size, or legend changes.
   }, [
     chart,
     chartContext,
     fontLoadVersion,
     geoViewKey,
+    heatmapRangeRef,
     isGrafanaLegend,
     plotTop,
     relationsViewRef,
@@ -380,15 +418,17 @@ export function useChartOption(
     tooltipSink,
     reportTooltipTrigger,
     replacedStateRef,
+    suspendEmphasis,
     sizeKey,
     treemapRoot,
     variant,
     viewRoot,
+    zoom,
   ]);
 
-  // A new size gets the axes of a new option, and the series stay. The effect above has already set the axes when
-  // it ran for this size.
-  // shortcut: this builds the full option to get its axes, so it converts the data again. Build only the axes if a
+  // A new size gets the axes, the grid and the color scale of a new option, and the series stay. The effect above has
+  // already set them when it ran for this size.
+  // shortcut: this builds the full option to get them, so it converts the data again. Build only these parts if a
   // resize with many points is slow.
   useEffect(() => {
     const { plotWidth: width, plotHeight: height } = axesSize.current;
@@ -403,10 +443,14 @@ export function useChartOption(
     if (yAxesRef) {
       yAxesRef.current = listYAxes(option);
     }
-    const axes = Object.fromEntries(Object.entries(option).filter(([key]) => AXIS_KEYS.includes(key)));
+    const update = Object.fromEntries(Object.entries(option).filter(([key]) => UPDATED_ON_RESIZE.includes(key)));
+    const replaceMerge = REPLACED_ON_RESIZE.filter((key) => key in update);
     // `replaceMerge` removes the keys that the new axes do not have, for example `showMinLabel`. `lazyUpdate` leaves
     // the draw to `useChartResize`, which runs after this effect.
+    // A normal merge keeps the old labels of a `graphic` group. `$action: 'replace'` on the group has an ECharts bug:
+    // it removes only every second child, then updates the others in the old group, and so the labels get lost.
+    // `replaceMerge` removes all the old elements.
     // https://echarts.apache.org/en/api.html#echartsInstance.setOption
-    chart.setOption(axes, { replaceMerge: Object.keys(axes), lazyUpdate: true });
+    chart.setOption(update, { replaceMerge, lazyUpdate: true });
   }, [chart, chartContext, plotWidth, plotHeight, updateAxesOnResize, yAxesRef]);
 }

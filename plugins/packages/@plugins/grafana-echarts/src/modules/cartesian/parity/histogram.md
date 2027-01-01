@@ -52,6 +52,7 @@ gdev Histogram dashboard next to a core Histogram twin. The tests are
 | Combine series      | `combine`: one `Count` series                                                 | Supported    |
 | Legend              | Legend options of the panel. The calcs reduce the raw values of each field    | Supported    |
 | Tooltip             | "Bucket" header with the range, and the counts. Hidden mode draws no tooltip  | Supported    |
+| Tooltip color mark  | Color by value: a dot after the value. Else a line before the name            | Supported    |
 | —                   | "X tick rotation" (`xTickRotate`): rotates the bucket labels on the x axis    | ECharts-only |
 
 ## Field config

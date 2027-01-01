@@ -23,6 +23,10 @@ export interface TimelineModel {
    * every cell from it. Unset with fewer than two samples, and then no lane has a cell.
    */
   sampleInterval?: number;
+  /** `samples` mode: the joined times of all samples, in epoch milliseconds. */
+  sampleTimes?: number[];
+  /** Rows of the first frame after the data prep. Unset with no frame. */
+  firstFrameRows?: number;
 }
 
 export interface TimelineLane {

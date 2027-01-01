@@ -74,7 +74,7 @@ describe('GeoJSON layer styles', () => {
 
   it('draws no feature for a file that is not loaded, and skips the other layer types', () => {
     expect(getGeoJsonLayers([layer({ src: 'missing.geojson' }), { type: 'markers', name: 'm' }], theme)).toEqual([
-      { features: [], layerIndex: 0 },
+      { features: [], name: 'g', tooltip: true, layerIndex: 0, opacity: 1 },
     ]);
   });
 

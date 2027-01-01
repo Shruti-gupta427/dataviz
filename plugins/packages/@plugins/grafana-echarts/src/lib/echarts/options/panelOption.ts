@@ -5,6 +5,7 @@ import { type ECBasicOption } from 'echarts/types/dist/shared';
 import { partToWholeSeriesTypes } from 'editor/pie';
 import { panelTypeToAxis } from 'lib/echarts/axes/converters';
 import {
+  isGeoSeriesType,
   isHierarchySeriesType,
   isMultivariateSeriesType,
   isNumberXScatter,
@@ -47,6 +48,7 @@ export function buildPanelChartOption(
     gridWidth,
     plotTop,
     viewRoot,
+    zoom,
     tooltipSink,
     tooltipPointerTime,
   }: BaseOptionParts & { tooltipSink?: TooltipSink }
@@ -77,6 +79,7 @@ export function buildPanelChartOption(
     gridWidth,
     plotTop,
     viewRoot,
+    zoom,
     tooltipPointerTime,
   });
   if (!echartOption) {
@@ -107,7 +110,9 @@ export function buildPanelChartOption(
       : undefined;
 
   // The cursor is armed programmatically in useChartOption after `setOption`.
-  const isTimeAxis = hasTimeBrush(ctx, chartModule, hasTimeField, axisType);
+  // The brush of a number x axis zooms the axes (`useXYZoom`).
+  const hasBrush =
+    hasTimeBrush(ctx, chartModule, hasTimeField, axisType) || isNumberXScatter(ctx.seriesType, hasTimeField);
 
   return {
     ...echartOption,
@@ -117,7 +122,7 @@ export function buildPanelChartOption(
     // were tried and could not fire early enough to help. See `resolveAnimation`.
     animation: isPreview ? false : resolveAnimation(ctx.options),
     ...(!isPreview && axisPointer ? { axisPointer } : {}),
-    ...(!isPreview && isTimeAxis ? { brush: getTimeBrushOption(ctx.theme) } : {}),
+    ...(!isPreview && hasBrush ? { brush: getTimeBrushOption(ctx.theme) } : {}),
   };
 }
 
@@ -177,7 +182,10 @@ function resolvePanelContext(rawCtx: ChartContext, sink: TooltipSink): ChartCont
   //   bucket size, as core. The histogram hides the bars of the field (see `buildHistogramOption`).
   // - **boxplot**, because its legend rows are frames, so the override names no field. The strip then removes
   //   the fields of every frame. The boxplot drops hidden series in `buildMultiValueOption`.
+  // - **geo**, because core Geomap does not read `hideFrom.viz`: a hidden field still gives the position, the color
+  //   and the size of the markers.
   const hidesItsOwnMarks =
+    isGeoSeriesType(rawCtx.seriesType) ||
     rawCtx.seriesType === 'boxplot' ||
     partToWholeSeriesTypes.includes(rawCtx.seriesType) ||
     isRelationsSeriesType(rawCtx.seriesType) ||

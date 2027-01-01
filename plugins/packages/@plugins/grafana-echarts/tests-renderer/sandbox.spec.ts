@@ -221,7 +221,7 @@ test('the manifest gives the version and the specVersions of the built bundle', 
 
 test('localStorage is blocked in the sandbox, and the chart still draws', async ({ page }) => {
   // contract-rule: renderer.8
-  // With no shim, as an App that does not follow `renderer.112`.
+  // With no property from the App (`renderer.112`).
   const { of, states } = await draw(page, fixtureSpec('smoke-timeseries'), { storageShim: false });
   expect(of('storage')).toEqual([{ type: 'storage', readable: false, name: 'SecurityError' }]);
   expect(states.at(-1)).toEqual({ state: 'ready', notices: [] });

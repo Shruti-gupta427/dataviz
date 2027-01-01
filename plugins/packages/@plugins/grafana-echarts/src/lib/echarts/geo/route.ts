@@ -37,7 +37,7 @@ export function buildRouteTextSeries(route: GeoRoute, z: number): ScatterSeriesO
       silent: true,
       z,
       symbolSize: 0,
-      label: { ...buildTextLabel(text.style), color: text.color },
+      label: { ...buildTextLabel(text.style), color: text.color, opacity: route.opacity },
       data: [{ name: text.label, value: getMidpoint(points) }],
     },
   ];
@@ -92,8 +92,8 @@ export function buildRouteSeries(route: GeoRoute, z: number): LinesSeriesOption 
     coordinateSystem: 'geo',
     silent: true,
     z,
-    // The ECharts default line opacity is 0.5. The colors have the core alpha.
-    lineStyle: { opacity: 1, cap: arrow === 0 ? 'round' : 'butt', join: 'round' },
+    // The colors have the alpha of the style, so this is the opacity of the layer. The arrows take it too.
+    lineStyle: { opacity: route.opacity, cap: arrow === 0 ? 'round' : 'butt', join: 'round' },
     symbol: arrow === 0 ? 'none' : [...ARROW_SYMBOLS[arrow]],
   };
   if (!route.segments) {

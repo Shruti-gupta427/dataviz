@@ -5,7 +5,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { ComparisonOperation, type MapLayerOptions } from '@grafana/schema';
 import { DEFAULT_MARKER_STYLE } from './dimensions';
 import { COUNTRIES_GEOJSON_SRC, type GeoJsonGeometry, getGeoJsonSource } from './geojsonSource';
-import { GEOJSON_LAYER_TYPE, resolveLayers } from './layers';
+import { GEOJSON_LAYER_TYPE, getLayerOpacity, resolveLayers } from './layers';
 
 /** The fixed style values that the GeoJSON layer reads (core `StyleEditor` with `simpleFixedValues`). */
 export interface GeoJsonStyleConfig {
@@ -56,13 +56,21 @@ export interface GeoFeatureStyle {
 export interface GeoFeatureShape {
   geometry: GeoJsonGeometry;
   style: GeoFeatureStyle;
+  /** The `properties` of the file, for the tooltip. `{}` for a feature with none. */
+  properties: Record<string, unknown>;
 }
 
 /** The features of one GeoJSON layer. */
 export interface GeoJsonLayerShapes {
   features: GeoFeatureShape[];
+  /** The layer name, the header of the tooltip. */
+  name: string;
+  /** The layer shows a tooltip: core layer option `tooltip`, true when unset. */
+  tooltip: boolean;
   /** The index of the layer in the core layer list. A later layer draws on top. */
   layerIndex: number;
+  /** The opacity of the full layer (`getLayerOpacity`). */
+  opacity: number;
 }
 
 /** The core property names of a feature style (`GeoJSONPolyStyles`, `GeoJSONLineStyles`, `GeoJSONPointStyles`). */
@@ -192,10 +200,17 @@ function getGeoJsonShapes(
   const features: GeoFeatureShape[] = [];
   for (const f of data?.features ?? []) {
     if (f.geometry) {
-      features.push({ geometry: f.geometry, style: getFeatureStyle(f.geometry, f.properties ?? {}, checks) });
+      const properties = f.properties ?? {};
+      features.push({ geometry: f.geometry, properties, style: getFeatureStyle(f.geometry, properties, checks) });
     }
   }
-  return { features, layerIndex };
+  return {
+    features,
+    name: layer.name ?? '',
+    tooltip: layer.tooltip !== false,
+    layerIndex,
+    opacity: getLayerOpacity(layer),
+  };
 }
 
 /** The features of each `geojson` layer, in the layer order. The layer reads no query data, as core. */

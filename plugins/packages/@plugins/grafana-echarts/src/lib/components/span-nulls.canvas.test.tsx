@@ -4,13 +4,15 @@ import { normalizeCanvasEvents, SERIES_ZLEVEL } from 'test/canvas';
 import { getCanvasEvents, getComponent, height, width } from 'test/panel';
 
 // Canvas baselines of "Connect null values" (`custom.spanNulls`) on a cartesian line series with a
-// 1-row and a 3-row null run. The claims are in `span-nulls.integration.test.tsx`.
+// 1-row and a 3-row null run, and on a joined frame. The claims are in `span-nulls.integration.test.tsx`.
 
 // 20 minutes between rows, so the 10 rows fill the 3 h test time range.
 const STEP = 20 * 60_000;
-const values = [10, 30, null, 20, 40, null, null, null, 30, 10];
+const WITH_NULLS = [10, 30, null, 20, 40, null, null, null, 30, 10];
+// "Join by field" leaves `undefined` where a series has no row. Only row 6 is a null.
+const JOINED = [10, undefined, undefined, 40, undefined, 20, null, 30, undefined, 10];
 
-const renderEvents = async (spanNulls: boolean | number) => {
+const renderEvents = async (spanNulls: boolean | number, values: Array<number | null | undefined> = WITH_NULLS) => {
   const frame = toDataFrame({
     fields: [
       { name: 'time', type: FieldType.time, values: values.map((_, i) => 1783137094497 + i * STEP) },
@@ -36,6 +38,11 @@ describe('cartesian Connect null values', () => {
 
   it('connects only the 40 min gap with a 60 min threshold', async () => {
     const { defaultEvents, seriesEvents } = await renderEvents(3 * STEP);
+    expect(normalizeCanvasEvents(seriesEvents)).toMatchCanvasSnapshot(defaultEvents, { width, height });
+  });
+
+  it('connects the line over the undefined cells of a joined frame, and breaks it at a null (Never)', async () => {
+    const { defaultEvents, seriesEvents } = await renderEvents(false, JOINED);
     expect(normalizeCanvasEvents(seriesEvents)).toMatchCanvasSnapshot(defaultEvents, { width, height });
   });
 });

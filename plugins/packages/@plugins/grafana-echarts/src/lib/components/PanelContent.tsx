@@ -4,6 +4,7 @@ import { seriesTypePath } from 'editor/constants';
 import { resolveSeriesType } from 'lib/echarts/charts/autoSeriesType';
 import { resolveChartModule } from 'lib/echarts/charts/registry';
 import { type ChartContext } from 'lib/echarts/charts/types';
+import { type PickedHeatmapRange } from 'lib/echarts/options/heatmapRange';
 import { isLegendVisible, resolveLegendOptions } from 'lib/echarts/options/legend';
 import { resolveTimeZone } from 'lib/grafana/editor/cartesian/TimeZoneEditor';
 import { isSeriesTypesOptionShown } from 'lib/grafana/editor/cartesian/series-types';
@@ -21,6 +22,7 @@ import { type PanelComponentProps } from './types';
 
 interface Props extends PanelComponentProps {
   relationsViewRef: RefObject<InteractedRelationsView | undefined>;
+  heatmapRangeRef: RefObject<PickedHeatmapRange | undefined>;
 }
 
 export const PanelContent: React.FC<Props> = ({
@@ -39,7 +41,9 @@ export const PanelContent: React.FC<Props> = ({
   replaceVariables,
   id,
   title,
+  isRenderer,
   relationsViewRef,
+  heatmapRangeRef,
 }) => {
   const theme = useTheme2();
   // The "Time zone" option of the cartesian panel replaces the dashboard time zone for the axis and the tooltip.
@@ -110,6 +114,7 @@ export const PanelContent: React.FC<Props> = ({
       formatValue,
       fieldConfig,
       replaceVariables,
+      isRenderer,
     }),
     [
       pagination.frames,
@@ -126,6 +131,7 @@ export const PanelContent: React.FC<Props> = ({
       formatValue,
       fieldConfig,
       replaceVariables,
+      isRenderer,
     ]
   );
 
@@ -155,9 +161,11 @@ export const PanelContent: React.FC<Props> = ({
     }
     return chartModule.getDataIssue?.(chartContext);
   }, [chartModule, chartContext, data.state, hasQueryError]);
+  const sizeIssue = useMemo(() => chartModule.getSizeIssue?.(chartContext, width), [chartModule, chartContext, width]);
+  const issue = dataIssue ?? sizeIssue;
 
-  if (dataIssue != null) {
-    const issueView = <DataIssueView data={data} panelId={id} fieldConfig={fieldConfig} message={dataIssue.message} />;
+  if (issue != null) {
+    const issueView = <DataIssueView data={data} panelId={id} fieldConfig={fieldConfig} message={issue.message} />;
     // The issue can be of one page only, for example a lane with only null values. The page buttons stay, so
     // the user can go to a page that has data.
     return pagination.element ? (
@@ -191,6 +199,7 @@ export const PanelContent: React.FC<Props> = ({
         onFieldConfigChange={onFieldConfigChange}
         onOptionsChange={onOptionsChange}
         relationsViewRef={relationsViewRef}
+        heatmapRangeRef={heatmapRangeRef}
       />
       {pagination.element}
     </>

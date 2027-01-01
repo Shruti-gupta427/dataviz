@@ -1,5 +1,6 @@
 import {
   colorManipulator,
+  type ConfigOverrideRule,
   createTheme,
   type DataFrame,
   dateTime,
@@ -10,6 +11,7 @@ import {
   type FieldConfigSource,
   getDefaultTimeRange,
   MappingType,
+  type SystemConfigOverrideRule,
   ThresholdsMode,
   toDataFrame,
 } from '@grafana/data';
@@ -21,14 +23,18 @@ import {
   StackingMode,
   VizOrientation,
 } from '@grafana/schema';
+import { SeriesVisibilityChangeMode } from '@grafana/ui';
 import { type CartesianSingleValueSeriesType } from 'editor/types';
 import { type CallbackDataParams } from 'echarts/types/dist/shared';
 import { toSymlog } from 'lib/echarts/axes/symlog';
 import { cartesianChartModule } from 'lib/echarts/charts/cartesian';
 import { type ChartContext } from 'lib/echarts/charts/types';
 import { getBarBandCount, getNumberSpan, getTimeBandCount } from 'lib/echarts/converters/timeSeries';
+import { toggleSeriesVisibilityConfig } from 'lib/grafana/fields/seriesConfig';
 import { ANNOTATION_MARKER_SERIES_ID } from 'lib/echarts/options/annotationMarkers';
+import { listedLegendItems } from 'lib/echarts/options/legendItems';
 import { OUTER_BOUNDS_GRID } from 'lib/echarts/grid/grid';
+import { LARGE_MODE_THRESHOLD } from 'lib/echarts/performance/constants';
 import { applyGrafanaFieldDefaults } from 'test/panel';
 import { type PanelOptions } from 'types';
 
@@ -81,6 +87,9 @@ describe('cartesian: annotation clustering', () => {
     expect(rebuild(ctx(24, [frame]))).toBe(true);
     expect(rebuild(ctx(-1, [frame]))).toBe(false);
     expect(rebuild(ctx(24, []))).toBe(false);
+    // The clusters read the grid width of the last draw, so the same charts measure it.
+    expect(cartesianChartModule.measureGridWidth?.(ctx(24, [frame]))).toBe(true);
+    expect(cartesianChartModule.measureGridWidth?.(ctx(-1, [frame]))).toBe(false);
   });
 
   // Core joins the markers by their distance in the plot. The chart is wider than the grid by its value axes.
@@ -103,6 +112,43 @@ describe('cartesian: annotation clustering', () => {
     };
     expect(markers()).toBe(2);
     expect(markers(300)).toBe(1);
+  });
+});
+
+describe('cartesian bars: value labels on a resize', () => {
+  const rebuild = cartesianChartModule.rebuildOnResize as (ctx: ChartContext) => boolean;
+  const frame = (custom: Record<string, unknown> = {}, length = 2) => {
+    const values = Array.from({ length }, (_, i) => i);
+    return toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values },
+        { name: 'A', type: FieldType.number, values, config: { custom } },
+      ],
+    });
+  };
+
+  it.each<[expected: boolean, name: string, ctx: ChartContext]>([
+    [true, 'bars with Show values', context([frame()], { showValues: 'auto' })],
+    [true, 'a line chart with a bar field', context([frame({ seriesType: 'bar' })], { showValues: 'auto' }, 'line')],
+    [true, 'a bar field with its own Show values', context([frame({ showValues: true })], { showValues: 'never' })],
+    [false, 'bars with no labels', context([frame()], { showValues: 'never' })],
+    [false, 'labels of a fixed size', context([frame()], { showValues: 'always', text: { valueSize: 20 } })],
+    [false, 'bars too dense for a label', context([frame({}, LARGE_MODE_THRESHOLD)], { showValues: 'auto' })],
+    [
+      true,
+      'bars on a dense line',
+      context([frame({ seriesType: 'bar' }), frame({}, LARGE_MODE_THRESHOLD)], { showValues: 'auto' }, 'line'),
+    ],
+    [
+      true,
+      'bars with labels next to a dense bar series',
+      context([frame(), frame({}, LARGE_MODE_THRESHOLD)], { showValues: 'auto' }),
+    ],
+    [false, 'the labels of a line', context([frame()], { showValues: 'always' }, 'line')],
+  ])('gives %s for %s', (expected, _name, ctx) => {
+    expect(rebuild(ctx)).toBe(expected);
+    // The labels use the chart width, so the chart does not build its option again after the first draw.
+    expect(cartesianChartModule.measureGridWidth?.(ctx)).toBe(false);
   });
 });
 
@@ -717,6 +763,29 @@ describe('cartesian scatter: number x axis (#1065)', () => {
     expect(items.map((item) => item.label)).toEqual(['size', 'count']);
   });
 
+  it('does not list a field that "Hide in area" hides from the chart, as core XY chart (#1136)', () => {
+    const hideFrom = { id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } };
+    const listed = (...overrides: ConfigOverrideRule[]) => {
+      const ctx = { ...context([xyFrame()], {}, 'scatter'), fieldConfig: { defaults: {}, overrides } };
+      return listedLegendItems(cartesianChartModule.buildLegendItems(ctx, [])).map((item) => [
+        item.label,
+        item.disabled,
+      ]);
+    };
+    const byName: ConfigOverrideRule = { matcher: { id: 'byName', options: 'count' }, properties: [hideFrom] };
+    expect(listed(byName)).toEqual([['size', false]]);
+    // A series that a legend click hides stays in the legend, so that the user can show it again.
+    const legendClick: SystemConfigOverrideRule = {
+      __systemRef: 'hideSeriesFrom',
+      matcher: { id: 'byNames', options: { mode: 'exclude', names: ['size'] } },
+      properties: [hideFrom],
+    };
+    expect(listed(legendClick)).toEqual([
+      ['size', false],
+      ['count', true],
+    ]);
+  });
+
   it('shows the name of the X field below the axis, as core XY chart', () => {
     expect(build(context([xyFrame()], {}, 'scatter')).xAxis).toMatchObject({
       name: 'duration',
@@ -907,6 +976,54 @@ describe('cartesian scatter: number x axis, X field of the axis (#1065)', () => 
   });
 });
 
+describe('cartesian scatter: number x axis, settings of the X field (#1068)', () => {
+  const xyFrame = (name: string, custom = {}, values: Array<number | null> = [1, 2]) =>
+    toDataFrame({
+      fields: [
+        { name, type: FieldType.number, values, config: { custom } },
+        { name: `${name} y`, type: FieldType.number, values: values.map(() => 5) },
+      ],
+    });
+  const xAxisOf = (frames: DataFrame[]) =>
+    build(context(frames, {}, 'scatter')).xAxis as { name?: string; position: string; axisLabel: { width?: number } };
+
+  it.each([
+    [['cpu idle A', 'cpu idle B'], 'cpu idle'],
+    [['web request time', 'db time'], 'time'],
+    [['cpu', 'cpu idle'], 'cpu'],
+    [['cpu', 'cpu'], 'cpu'],
+    [['foo', 'bar'], undefined],
+  ])('names the axis of the X fields %j with their common part', (names, expected) => {
+    expect(xAxisOf(names.map((name) => xyFrame(name))).name).toBe(expected);
+  });
+
+  it('takes the Label and the other settings from the X field of the first series', () => {
+    const frames = [xyFrame('a', { axisLabel: 'First' }), xyFrame('b', { axisLabel: 'Second' })];
+    expect(xAxisOf(frames).name).toBe('First');
+  });
+
+  it('stays at the bottom with Placement Right, and ignores Width, as core', () => {
+    const axis = xAxisOf([xyFrame('a', { axisPlacement: AxisPlacement.Right, axisWidth: 20 })]);
+    expect(axis.position).toBe('bottom');
+    expect(axis.axisLabel.width).toBeUndefined();
+  });
+
+  it('puts the points of each series at the symlog positions of the axis, and keeps an empty X cell', () => {
+    const scaleDistribution = { type: ScaleDistribution.Symlog, log: 10, linearThreshold: 2 };
+    const frames = [xyFrame('a', { scaleDistribution }, [-40, null, 9000]), xyFrame('b')];
+    const [first, second] = build(context(frames, {}, 'scatter')).series as Array<{ data: unknown[] }>;
+    expect(first.data).toEqual([
+      [toSymlog(-40, 2), 5],
+      [null, 5],
+      [toSymlog(9000, 2), 5],
+    ]);
+    expect(second.data).toEqual([
+      [toSymlog(1, 2), 5],
+      [toSymlog(2, 2), 5],
+    ]);
+  });
+});
+
 describe('cartesian scatter: tooltip of a point on the number x axis (#1067)', () => {
   const xyFrame = () =>
     toDataFrame({
@@ -1054,5 +1171,86 @@ describe('cartesian scatter: tooltip of a point on the number x axis (#1067)', (
     const single = cartesianChartModule.singleTooltipOnly as (ctx: ChartContext) => boolean;
     expect(single(context([xyFrame()], {}, 'scatter'))).toBe(true);
     expect(single(context([xyFrame()], {}, 'line'))).toBe(false);
+  });
+});
+
+describe('cartesian: every value field hidden (issue #1259)', () => {
+  const valuesFrame = () =>
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000, 3000] },
+        { name: 'A', type: FieldType.number, values: [1, 2, 3] },
+        { name: 'B', type: FieldType.number, values: [4, 5, 6] },
+      ],
+    });
+  const scatterFrame = () =>
+    toDataFrame({
+      fields: [
+        { name: 'x', type: FieldType.number, values: [1, 2, 3] },
+        { name: 'y', type: FieldType.number, values: [10, 20, 30] },
+        { name: 'z', type: FieldType.number, values: [7, 8, 9] },
+      ],
+    });
+  const hiddenInArea = (...names: string[]): FieldConfigSource => ({
+    defaults: {},
+    overrides: names.map((name) => ({
+      matcher: { id: FieldMatcherID.byName, options: name },
+      properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } }],
+    })),
+  });
+  const hiddenByLegend = (seriesNames: string[]): FieldConfigSource =>
+    toggleSeriesVisibilityConfig(
+      { defaults: {}, overrides: [] },
+      [],
+      SeriesVisibilityChangeMode.SetExactly,
+      seriesNames
+    );
+
+  it('keeps a time series when a Hide in area override hides every value field, as core Time series', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenInArea('A', 'B') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('keeps the chart when only some value fields are hidden', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenInArea('A') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives no issue when the legend hides every value field, so a click can show them again', () => {
+    const ctx = { ...context([valuesFrame()]), fieldConfig: hiddenByLegend(['A', 'B']) };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives No data for a scatter whose Y fields a Hide in area override hides, as core XY chart', () => {
+    const ctx = { ...context([scatterFrame()], {}, 'scatter'), fieldConfig: hiddenInArea('y', 'z') };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toEqual({ reason: 'all-values-hidden', message: 'No data' });
+  });
+
+  it('keeps the chart in the Renderer, whose legend shows a field the viz spec hides', () => {
+    const ctx = {
+      ...context([scatterFrame()], {}, 'scatter'),
+      fieldConfig: hiddenInArea('y', 'z'),
+      isRenderer: true,
+    };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+
+  it('gives no issue for a scatter whose Y fields the legend hides, so the legend stays', () => {
+    const ctx = { ...context([scatterFrame()], {}, 'scatter'), fieldConfig: hiddenByLegend(['x', 'y', 'z']) };
+    expect(cartesianChartModule.getDataIssue?.(ctx)).toBeUndefined();
+  });
+});
+
+describe('cartesian: joined frame with undefined cells', () => {
+  // The line leaves the cells out, so its second point is not the second row (#1264).
+  it('gives the tooltip the frame row of a point', () => {
+    const frame = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+        { name: 'A', type: FieldType.number, values: [10, undefined, 30] },
+      ],
+    });
+    const resolve = cartesianChartModule.getTooltipFieldResolver?.(context([frame], {}, 'line'));
+    expect(resolve?.({ seriesIndex: 0, dataIndex: 1 } as CallbackDataParams)?.rowIndex).toBe(2);
   });
 });

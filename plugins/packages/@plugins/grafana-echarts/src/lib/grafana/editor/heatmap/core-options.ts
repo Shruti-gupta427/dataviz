@@ -1,5 +1,5 @@
 import { type PanelOptionsEditorBuilder } from '@grafana/data';
-import { AxisPlacement, TooltipDisplayMode } from '@grafana/schema';
+import { AxisPlacement, HeatmapCellLayout, TooltipDisplayMode } from '@grafana/schema';
 import { HEATMAP_COLOR_STEPS_DEFAULT, HEATMAP_EXEMPLAR_COLOR_DEFAULT } from 'lib/echarts/options/constants';
 import { hasExemplars } from 'lib/grafana/exemplars';
 import { type PanelOptions } from 'types';
@@ -135,6 +135,22 @@ export function addCoreHeatmapOptions(builder: PanelOptionsEditorBuilder<PanelOp
       category: yAxisCategory,
       settings: { placeholder: 'Auto' },
       showIf: isBinned,
+    })
+    .addSelect({
+      path: 'rowsFrame.layout',
+      name: 'Tick alignment',
+      description: 'Label at the top (le), middle (unknown) or bottom (ge) of each bucket. Auto uses the data.',
+      defaultValue: HeatmapCellLayout.auto,
+      category: yAxisCategory,
+      settings: {
+        options: [
+          { label: 'Auto', value: HeatmapCellLayout.auto },
+          { label: 'Top (LE)', value: HeatmapCellLayout.le },
+          { label: 'Middle', value: HeatmapCellLayout.unknown },
+          { label: 'Bottom (GE)', value: HeatmapCellLayout.ge },
+        ],
+      },
+      showIf: (options) => isBinned(options) && options.calculate !== true && !options.rowsFrame?.yBucketScale,
     })
     .addBooleanSwitch({
       path: 'yAxis.reverse',

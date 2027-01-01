@@ -40,7 +40,7 @@ const annotationFrame = toDataFrame({
   ],
 });
 
-const renderPanel = (mode: TooltipDisplayMode, annotations: DataFrame[] = [annotationFrame]) =>
+const renderPanel = (mode: TooltipDisplayMode, annotations: DataFrame[] = [annotationFrame], clustering = -1) =>
   renderTooltipPanel({
     frames: [seriesFrame],
     seriesType: 'line',
@@ -51,6 +51,7 @@ const renderPanel = (mode: TooltipDisplayMode, annotations: DataFrame[] = [annot
       animation: { enabled: false },
       editorMode: 'advanced',
       tooltip: { mode, sort: SortOrder.None },
+      annotations: { clustering },
     },
   });
 
@@ -288,6 +289,52 @@ describe('annotation marker tooltip', () => {
     expect(tooltipEl()?.querySelector('script')).toBeNull();
   });
 
+  describe('of an alert with a state, an alert with an error, and an annotation with an avatar', () => {
+    const alertFrame = (values: number[]) =>
+      toDataFrame({
+        meta: { dataTopic: DataTopic.Annotations },
+        fields: [
+          { name: 'time', type: FieldType.time, values },
+          { name: 'title', type: FieldType.string, values: ['High CPU', 'Disk check', 'Deploy'] },
+          { name: 'alertId', type: FieldType.number, values: [1, 2, undefined] },
+          { name: 'newState', type: FieldType.string, values: ['Alerting', 'Error', undefined] },
+          { name: 'data', type: FieldType.other, values: [{}, { error: 'timeout' }, undefined] },
+          { name: 'login', type: FieldType.string, values: [undefined, undefined, 'grot'] },
+          { name: 'avatarUrl', type: FieldType.string, values: [undefined, undefined, '/avatar/1'] },
+        ],
+      });
+    const avatars = () => [...(tooltipEl()?.querySelectorAll('img') ?? [])].map((img) => img.getAttribute('src'));
+
+    it.each([
+      [0, 'ALERTING2026-07-04 04:06:40High CPU', []],
+      [1, 'ERROR2026-07-04 04:56:40Error: timeout', []],
+      [2, '2026-07-04 06:03:20Deploy', ['/avatar/1']],
+    ])('shows them for annotation %i, as core', async (index, text, images) => {
+      const chart = await renderPanel(TooltipDisplayMode.Single, [
+        alertFrame([1783138000000, 1783141000000, 1783145000000]),
+      ]);
+      await dispatch(chart, 'mousemove', ...markerCenter(chart, index));
+      expect(tooltipText()).toBe(text);
+      expect(avatars()).toEqual(images);
+    });
+
+    it('shows them for each annotation of a cluster, as core', async () => {
+      const chart = await renderPanel(
+        TooltipDisplayMode.Single,
+        [alertFrame([1783141000000, 1783141060000, 1783141120000])],
+        24
+      );
+      await dispatch(chart, 'mousemove', ...markerCenter(chart, 0));
+      expect(tooltipText()).toBe(
+        '2026-07-04 04:56:40 - 2026-07-04 04:58:403 annotations' +
+          '1ALERTING2026-07-04 04:56:40High CPU' +
+          '2ERROR2026-07-04 04:57:40Disk checkError: timeout' +
+          '32026-07-04 04:58:40Deploy'
+      );
+      expect(avatars()).toEqual(['/avatar/1']);
+    });
+  });
+
   it('shows the time range of a region', async () => {
     const chart = await renderPanel(TooltipDisplayMode.Single);
     await dispatch(chart, 'mousemove', ...markerCenter(chart, 1));
@@ -324,18 +371,34 @@ describe('annotation marker tooltip', () => {
     }
   );
 
-  it('pins the marker tooltip on a click, as core', async () => {
-    const chart = await renderPanel(TooltipDisplayMode.Single);
-    const [x, y] = markerCenter(chart, 0);
-    await dispatch(chart, 'mousemove', x, y);
-    await clickAt(chart, x, y);
-    // A pinned tooltip has a close button, and a move off the marker keeps it.
-    await dispatch(chart, 'mousemove', x + 40, y);
-    await dispatch(chart, 'mousemove', x + 41, y);
-    await dispatch(chart, 'mousemove', x + 42, y);
-    expect(tooltipText()).toContain('Deploy');
-    expect(tooltipEl()?.querySelector('[aria-label="Close"]')).not.toBeNull();
-  });
+  it.each([TooltipDisplayMode.Single, TooltipDisplayMode.Multi])(
+    'pins the marker tooltip on a click in %s mode, as core',
+    async (mode) => {
+      const chart = await renderPanel(mode);
+      const [x, y] = markerCenter(chart, 0);
+      await dispatch(chart, 'mousemove', x, y);
+      // The second click dismisses the first pin and pins again.
+      await clickAt(chart, x, y);
+      await clickAt(chart, x, y);
+      // A pinned tooltip has a close button, and a move off the marker keeps it.
+      await dispatch(chart, 'mousemove', x + 40, y);
+      await dispatch(chart, 'mousemove', x + 41, y);
+      await dispatch(chart, 'mousemove', x + 42, y);
+      expect(tooltipText()).toContain('Deploy');
+      expect(tooltipEl()?.querySelector('[aria-label="Close"]')).not.toBeNull();
+    }
+  );
+
+  it.each([TooltipDisplayMode.Single, TooltipDisplayMode.Multi])(
+    'keeps the marker tooltip for a short time after the pointer leaves the marker in %s mode',
+    async (mode) => {
+      const chart = await renderPanel(mode);
+      const [x, y] = markerCenter(chart, 0);
+      await dispatch(chart, 'mousemove', x, y);
+      await dispatch(chart, 'mousemove', x + 40, y);
+      expect(tooltipText()).toContain('Deploy');
+    }
+  );
 
   it('opens the editor with the text of a saved annotation on a click on Edit', async () => {
     const saved = toDataFrame({

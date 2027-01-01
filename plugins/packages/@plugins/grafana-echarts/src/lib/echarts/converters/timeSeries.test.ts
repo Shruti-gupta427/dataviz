@@ -11,7 +11,12 @@ import { type LineSeriesOption } from 'echarts';
 import { seriesTypePath } from 'editor/constants';
 import { type CartesianSingleValueSeriesType } from 'editor/types';
 import { type ChartContext } from 'lib/echarts/charts/types';
-import { getBarAlignmentAxes, isTimeSeriesStacked, timeSeriesToEChartsOption } from 'lib/echarts/converters/timeSeries';
+import {
+  getBarAlignmentAxes,
+  isTimeSeriesStacked,
+  timeSeriesHoverPoints,
+  timeSeriesToEChartsOption,
+} from 'lib/echarts/converters/timeSeries';
 import { LARGE_MODE_THRESHOLD, SYMBOL_VISIBLE_MAX_TOTAL_POINTS } from 'lib/echarts/performance/constants';
 import { type PanelOptions } from 'types';
 
@@ -212,17 +217,56 @@ describe('timeSeriesToEChartsOption', () => {
   });
 
   describe('value coercion', () => {
-    it('coerces null/undefined values to null but preserves zero', () => {
-      const frame = multiFrame('a', [1, 2, 3, 4], [0, null, 30, undefined as unknown as number]);
-
-      const result = runSeries([frame], 'line');
+    it('keeps null and zero', () => {
+      const result = runSeries([multiFrame('a', [1, 2, 3], [0, null, 30])], 'line');
 
       expect(result[0].data).toEqual([
         [1, 0],
         [2, null],
         [3, 30],
-        [4, null],
       ]);
+    });
+
+    // Regression #1264: "Join by field" leaves `undefined` where a series has no row.
+    describe('undefined cells of a joined frame', () => {
+      const joined = (custom: Record<string, unknown> = {}) =>
+        toDataFrame({
+          fields: [
+            { name: 'time', type: FieldType.time, values: [1, 2, 3, 4, 5, 6] },
+            {
+              name: 'sparse',
+              type: FieldType.number,
+              values: [10, undefined, 30, null, undefined, 60],
+              config: { custom },
+            },
+          ],
+        });
+      const withoutUndefined = [
+        [1, 10],
+        [3, 30],
+        [4, null],
+        [6, 60],
+      ];
+
+      it.each<CartesianSingleValueSeriesType>(['line', 'scatter'])('leaves them out of a %s series', (seriesType) => {
+        const [{ data }] = runSeries([joined()], seriesType);
+        expect(data).toEqual(withoutUndefined);
+      });
+
+      it('leaves them out of a run of nulls that is too long for "Connect null values"', () => {
+        const [{ data }] = runSeries([joined({ spanNulls: 2 })], 'line');
+        expect(data).toEqual(withoutUndefined);
+      });
+
+      it('keeps a bar for each row', () => {
+        const [{ data }] = runSeries([joined()], 'bar');
+        expect(data).toHaveLength(6);
+      });
+
+      it('gives the hover the points that the line draws', () => {
+        const [points] = timeSeriesHoverPoints(makeContext([joined()], 'line'));
+        expect(points).toEqual({ x: [1, 3, 4, 6], y: [10, 30, null, 60] });
+      });
     });
   });
 

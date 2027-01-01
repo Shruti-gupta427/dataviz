@@ -75,4 +75,18 @@ describe('Geo GeoJSON canvas renders', () => {
 
     expect(normalizeCanvasEvents(events)).toMatchCanvasSnapshot([], { width, height });
   });
+
+  it('a GeoJSON layer at the layer opacity', () => {
+    const geojson = { type: 'geojson', name: 'G', opacity: 0.4, config: { src: 'canvas-shapes.geojson' } };
+    const ctx = geoContext([], {
+      view: { id: 'coords', lat: 5, lon: 5, zoom: 3 },
+      layers: [geojson],
+    } as Partial<ChartContext['options']>);
+    const option = geoChartModule.buildOption(ctx, { isGrafanaLegend: true, plotWidth: width, plotHeight: height });
+    const { dom, dispose } = renderGeo(option ?? {}, width, height);
+    const events = readCanvasLayer(dom, DEFAULT_LAYER_SELECTOR);
+    dispose();
+
+    expect(normalizeCanvasEvents(events)).toMatchCanvasSnapshot([], { width, height });
+  });
 });

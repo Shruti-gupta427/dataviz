@@ -21,6 +21,7 @@ import {
   type FunnelSeriesOption,
   type GaugeSeriesOption,
   type GeoComponentOption,
+  type GraphicComponentOption,
   type GraphSeriesOption,
   type GridComponentOption,
   type HeatmapSeriesOption,
@@ -54,6 +55,7 @@ import {
   type MultiValueSeriesType,
   type SeriesType,
 } from 'editor/types';
+import { type XYZoom } from 'lib/echarts/axes/types';
 import { type BrushSelection } from 'lib/echarts/timeBrush';
 import {
   type PointerTooltip,
@@ -68,6 +70,7 @@ import { type NavPoints } from 'lib/echarts/touchNav';
 import { type ChartFamily } from 'lib/echarts/charts/autoSeriesType';
 import { type DataLinkSupplier } from 'lib/grafana/dataLinks';
 import { type MarkerLegend } from 'lib/grafana/geo/legend';
+import { type RouteTrack } from 'lib/grafana/geo/routeTrack';
 import { type RepeaterCell } from 'lib/grafana/repeater/layout';
 import { type EChartsValueType, type FieldTypedDataFrame } from 'lib/grafana/types';
 import { type PanelOptions } from 'types';
@@ -107,6 +110,11 @@ export interface ChartContext<T = SeriesType, C = EChartsFieldConfig, V = EChart
    */
   selectedTime?: number | null;
   seriesType: T;
+  /**
+   * True when the Renderer draws the panel. Its legend lists every series, so a click there shows a field that an
+   * override of the viz spec hides (`renderer.69`); a chart module that would hide the chart for such a panel keeps it.
+   */
+  isRenderer?: boolean;
   /**
    * The nested plugin's family. Fixed by the plugin's identity, never a saved option.
    * The timeline chart module reads it to pick status history's Samples mode.
@@ -175,7 +183,7 @@ export interface BaseOptionParts {
   plotHeight?: number;
   /**
    * The width in pixels of the grid that the chart drew last, without its axes. ECharts calculates it in its
-   * layout, so the first build has none. Only for a family with `ChartModule.rebuildOnResize` and a grid.
+   * layout, so the first build has none. Only for a family with `ChartModule.measureGridWidth`.
    */
   gridWidth?: number;
   /**
@@ -186,6 +194,8 @@ export interface BaseOptionParts {
   plotTop?: number;
   /** The frame that the user zoomed into, in a chart with `ChartModule.getViewport` (`useFlameGraphZoom`). */
   viewRoot?: string;
+  /** The limits of the axes after a drag zoom (`useXYZoom`). A new value builds the option again. */
+  zoom?: XYZoom;
   /**
    * The time under the pointer, for a family whose tooltip has to find the
    * hovered point itself. The theme river draws one graphic for a whole layer, so
@@ -210,6 +220,7 @@ export type EChartBinnedHeatmapOption = ComposeOption<
   | EffectScatterSeriesOption
   | GridComponentOption
   | VisualMapComponentOption
+  | GraphicComponentOption
 >;
 /**
  * The option the matrix heatmap panel builds: the native ECharts `heatmap`
@@ -218,7 +229,7 @@ export type EChartBinnedHeatmapOption = ComposeOption<
  * continuous axes), matrix uses the native heatmap series on two category axes.
  */
 export type EChartMatrixHeatmapOption = ComposeOption<
-  HeatmapSeriesOption | GridComponentOption | VisualMapComponentOption
+  HeatmapSeriesOption | GridComponentOption | VisualMapComponentOption | GraphicComponentOption
 >;
 /**
  * The option the timeline family builds: one `custom` series of state bars on a time
@@ -460,6 +471,15 @@ export interface ChartModule {
   /** Return a known data problem before the chart mounts, or nothing when the chart can render. */
   getDataIssue?(ctx: ChartContext): ChartDataIssue | undefined;
 
+  /** The sample times that have the x ticks. Nothing for ticks on round times. A pan of the x axis uses them. */
+  getXTickTimes?(ctx: ChartContext): number[] | undefined;
+
+  /**
+   * Return a problem that depends on the panel width, in px. Unlike a data issue, it also applies while a query
+   * loads or has an error, so that the chart does not show again at each refresh.
+   */
+  getSizeIssue?(ctx: ChartContext, panelWidth: number): ChartDataIssue | undefined;
+
   getOutsideDataRange?(ctx: ChartContext): AbsoluteTimeRange | undefined;
 
   /**
@@ -484,14 +504,19 @@ export interface ChartModule {
 
   /**
    * True when `buildOption` calculates its layout in pixels from the plot size. A panel resize then builds the option again.
-   * A chart with a grid also builds the option again when a draw changes the grid width (`BaseOptionParts.gridWidth`).
    * A function decides for each render, like `singleTooltipOnly`.
    */
   rebuildOnResize?: boolean | ((ctx: ChartContext) => boolean);
 
   /**
-   * True when `buildOption` picks the axis ticks from the plot size, and the series do not depend on the axes. A
-   * panel resize then replaces only the axes, so ECharts keeps the data of the series.
+   * True when `buildOption` reads the grid width of the last draw (`BaseOptionParts.gridWidth`). The first draw
+   * gives that width, so the chart builds its option two times when it opens. Needs `rebuildOnResize`.
+   */
+  measureGridWidth?(ctx: ChartContext): boolean;
+
+  /**
+   * True when `buildOption` picks the axis ticks, the grid or the color scale from the plot size, and the series do
+   * not depend on them. A panel resize then updates only these components, so ECharts keeps the data of the series.
    */
   updateAxesOnResize?: boolean | ((ctx: ChartContext) => boolean);
 
@@ -540,6 +565,9 @@ export interface ChartModule {
 
   /** The legends of the map layers, in the lower left corner of the chart. Only geo implements it. */
   getMarkerLegends?(ctx: ChartContext): MarkerLegend[];
+
+  /** The rows of the map route layers, for the crosshair of the dashboard hover time. Only geo implements it. */
+  getRouteTracks?(ctx: ChartContext): RouteTrack[];
 
   /**
    * The timestamps this render can be stepped through, or `null` to draw no time slider —
@@ -598,6 +626,12 @@ export interface ChartModule {
   getTooltipItemModel?(ctx: ChartContext): ((item: CallbackDataParams) => TooltipModel | undefined) | undefined;
 
   /**
+   * Whether the core panel of the family marks a row with a color from its value by a dot after the value (see
+   * `valueColorMark`). A family with no core equivalent leaves it unset and keeps the line before the label.
+   */
+  hasValueColorMarks?(ctx: ChartContext): boolean;
+
+  /**
    * Labels for the dimensions a multi-value series packs into one item, so the
    * tooltip lists them all instead of just the last. Only families that draw
    * several values per x (candlestick, boxplot) implement this; see
@@ -615,7 +649,7 @@ export interface ChartModule {
   /**
    * The panel `tooltip` of the family, in place of the one of `buildPanelTooltip`. With `undefined`, the panel
    * uses the one of `buildPanelTooltip`. The geo family sets it: its tooltip modes are the core Geomap modes.
-   * The timeline family sets it for the "All" mode, which needs one row per lane at the hovered time.
+   * The families with `getPointerTooltip` set it for the "All" mode (see `getPointerTooltipOption`).
    * https://echarts.apache.org/en/option.html#tooltip
    */
   getTooltipOption?(ctx: ChartContext): TooltipOption | undefined;

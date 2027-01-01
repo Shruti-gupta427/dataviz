@@ -19,9 +19,15 @@ const EDGE = 5;
 const AXIS_LINE = 2;
 
 /** The tick options of the time x axis for `range` (`getTimeXTicks`). */
-export function rangeTicks({ from, to }: AbsoluteTimeRange, timeZone: string, plotWidth: number) {
+export function rangeTicks(
+  { from, to }: AbsoluteTimeRange,
+  timeZone: string,
+  plotWidth: number,
+  /** The sample times that have the ticks (`ChartModule.getXTickTimes`). */
+  tickTimes?: number[]
+) {
   const timeRange = { from: dateTime(from), to: dateTime(to), raw: { from: dateTime(from), to: dateTime(to) } };
-  return getTimeXTicks(timeRange, timeZone, plotWidth);
+  return getTimeXTicks(timeRange, timeZone, plotWidth, tickTimes && { times: tickTimes });
 }
 
 /** A picture of the chart that shows a time range during a gesture. */
@@ -49,7 +55,8 @@ export function startRangePreview(
   timeZone: string,
   plotWidth: number,
   /** The px under the plot that hold the labels: `X_AXIS_LABEL_BAND` plus the lane offset. */
-  labelBand: number = X_AXIS_LABEL_BAND
+  labelBand: number = X_AXIS_LABEL_BAND,
+  tickTimes?: number[]
 ): RangePreview | null {
   const grid = readGridRect(chart);
   const dom = chart.getDom();
@@ -125,7 +132,7 @@ export function startRangePreview(
     show: (range) => {
       const { scale, shift } = rangeTransform(start, range, grid.width);
       plot.canvas.style.transform = strip.canvas.style.transform = `translateX(${shift}px) scaleX(${scale})`;
-      const { formatter, ...label } = rangeTicks(range, timeZone, plotWidth).axisLabel;
+      const { formatter, ...label } = rangeTicks(range, timeZone, plotWidth, tickTimes).axisLabel;
       const values = 'customValues' in label ? label.customValues : [];
       const hidden = (i: number) =>
         ('showMinLabel' in label && i === 0) || ('showMaxLabel' in label && i === values.length - 1);

@@ -2,7 +2,7 @@ import { type RenderHandle, type RenderOptions, type RenderState } from '@grafan
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getInstanceByDom } from 'lib/echarts/echarts';
-import { fixtureSpec } from 'test/rendererFixtures';
+import { fixturePickedSpec, fixtureSpec } from 'test/rendererFixtures';
 import { render } from './index';
 import { themeOf } from './toPanelProps';
 
@@ -35,6 +35,50 @@ const waitForState = (el: HTMLElement, state: string) =>
 
 /** A viz spec with the series of `prometheus-line`, and one `refresh` that changes nothing in it. */
 const spec = () => fixtureSpec('prometheus-line');
+
+/**
+ * A scatter spec whose `byName` overrides hide every value field from the chart, the case of issue #1259. The legend
+ * of the Renderer still lists them, so a click there draws one (`renderer.69`).
+ */
+const scatterHiddenInArea = () => {
+  const input: any = spec();
+  input.panel.options = { ...input.panel.options, seriesType: 'scatter' };
+  input.panel.fieldConfig = {
+    defaults: {},
+    overrides: ['y', 'z'].map((name) => ({
+      matcher: { id: 'byName', options: name },
+      properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } }],
+    })),
+  };
+  input.data = {
+    ...input.data,
+    results: {
+      A: {
+        status: 200,
+        frames: [
+          {
+            schema: {
+              refId: 'A',
+              fields: [
+                { name: 'x', type: 'number', typeInfo: { frame: 'float64' } },
+                { name: 'y', type: 'number', typeInfo: { frame: 'float64' } },
+                { name: 'z', type: 'number', typeInfo: { frame: 'float64' } },
+              ],
+            },
+            data: {
+              values: [
+                [1, 2, 3],
+                [10, 20, 30],
+                [7, 8, 9],
+              ],
+            },
+          },
+        ],
+      },
+    },
+  };
+  return input;
+};
 
 /** The user shows only `KEPT`, and the chart draws it. */
 async function showOnlyKept(el: HTMLElement) {
@@ -211,6 +255,50 @@ describe('the legend overrides and the overrides of the viz spec', () => {
     expect(seriesNames(el)).not.toContain(KEPT);
     await userEvent.click(within(el).getByText(KEPT));
     await waitFor(() => expect(seriesNames(el)).toEqual([KEPT]));
+  });
+
+  // contract-rule: renderer.69
+  it('lists a scatter field that an override of the viz spec hides, before and after each legend click', async () => {
+    const scatter: any = fixturePickedSpec('pick-numeric-only');
+    const [frame] = scatter.data.results.A.frames;
+    frame.schema.fields = ['duration', 'size', 'cost'].map((name) => ({ name, type: 'number' }));
+    frame.data.values = [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ];
+    const hideCost = {
+      matcher: { id: 'byName', options: 'cost' },
+      properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } }],
+    };
+    scatter.panel.options = { seriesType: 'scatter' };
+    scatter.panel.fieldConfig = { defaults: {}, overrides: [hideCost] };
+    const { el } = draw(scatter);
+    await waitForState(el, 'ready');
+    const expectChart = (drawn: string[]) =>
+      waitFor(() => {
+        expect(seriesNames(el)).toEqual(drawn);
+        expect(within(el).getByText('size')).toBeInTheDocument();
+        expect(within(el).getByText('cost')).toBeInTheDocument();
+      });
+    await expectChart(['size']);
+    await userEvent.click(within(el).getByText('cost'));
+    await expectChart(['cost']);
+    await userEvent.click(within(el).getByText('size'));
+    await expectChart(['size']);
+    // The second click on the only shown series shows each series, as in Grafana.
+    await userEvent.click(within(el).getByText('size'));
+    await expectChart(['size', 'cost']);
+  });
+
+  // contract-rule: renderer.69
+  it('keeps the chart and the legend when an override of the viz spec hides every value field', async () => {
+    const { el } = draw(scatterHiddenInArea());
+    await waitForState(el, 'ready');
+    // The legend lists the field the viz spec hides, so a click there draws it.
+    expect(seriesNames(el)).toEqual([]);
+    await userEvent.click(within(el).getByText('y'));
+    await waitFor(() => expect(seriesNames(el)).toEqual(['y']));
   });
 
   // contract-rule: renderer.70

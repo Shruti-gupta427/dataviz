@@ -10,7 +10,7 @@ import {
 import { type MapLayerOptions, type ScaleDimensionConfig } from '@grafana/schema';
 import { findField } from './dimensions';
 import { type LonLat } from './gazetteer';
-import { getLayerFrames, HEATMAP_LAYER_TYPE, resolveLayers } from './layers';
+import { getLayerFrames, getLayerOpacity, HEATMAP_LAYER_TYPE, resolveLayers } from './layers';
 import { getFramePositions, getLocationMatchers } from './location';
 import { wrapLongitude } from './markers';
 
@@ -55,6 +55,8 @@ export interface GeoHeatmap {
   name: string;
   /** The index of the layer in the core layer list. A later layer draws on top. */
   layerIndex: number;
+  /** The opacity of the full layer (`getLayerOpacity`). */
+  opacity: number;
 }
 
 /**
@@ -107,7 +109,14 @@ function getHeatmap(
 ): GeoHeatmap {
   const config = { ...DEFAULT_HEATMAP_CONFIG, ...layer.config };
   const name = layer.name || `Layer ${layerIndex + 1}`;
-  const base = { radius: config.radius, blur: config.blur, layerIndex, name, tooltip: layer.tooltip !== false };
+  const base = {
+    radius: config.radius,
+    blur: config.blur,
+    layerIndex,
+    name,
+    tooltip: layer.tooltip !== false,
+    opacity: getLayerOpacity(layer),
+  };
   const frame = getLayerFrames(frames, layer, queryRefIds)[0];
   if (!frame) {
     return { ...base, points: [], colors: DEFAULT_HEATMAP_COLORS };

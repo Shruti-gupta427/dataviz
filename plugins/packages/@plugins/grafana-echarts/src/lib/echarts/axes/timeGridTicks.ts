@@ -62,6 +62,42 @@ export function getTimeGridTicks(
   return [...new Set(ticks)].filter((tick) => tick >= range.from && tick <= range.to);
 }
 
+/**
+ * The tick values of a time axis on the sample times, as core's `xSplits` of the status history: one sample for each
+ * regular step, from the first sample. The step has the length of a step of `getTimeGridTicks`.
+ * Samples at irregular times can be near each other. Then a tick with no space for its label, or with the same label
+ * as the tick before it, is not in the list.
+ * https://github.com/grafana/grafana/blob/main/public/app/core/components/TimelineChart/timeline.ts
+ */
+export function getSampleTicks(
+  /** The times of the samples, from the first to the last. */
+  times: number[],
+  range: TimeGridRange,
+  plotWidth: number | undefined,
+  labelWidth: number | undefined,
+  formatter: (time: number) => string
+): number[] {
+  const span = range.to - range.from;
+  if (plotWidth == null || plotWidth <= 0 || !(span > 0)) {
+    return [];
+  }
+  const minMs = (getXTickSpace(labelWidth) / plotWidth) * span;
+  const step = STEPS.find(({ ms }) => ms >= minMs) ?? STEPS[STEPS.length - 1];
+  // `ms` of a day step is the shortest day (23 h), but samples need the usual day.
+  const stepMs = step.calendar?.unit === 'day' ? step.ms + HOUR : step.ms;
+  const skip = times.length > 1 ? Math.ceil(stepMs / (times[1] - times[0])) : 1;
+  const ticks: number[] = [];
+  for (let i = 0; i < times.length; i += skip) {
+    const time = times[i];
+    const last = ticks.at(-1);
+    const fits = last === undefined || (time - last >= minMs && formatter(time) !== formatter(last));
+    if (time >= range.from && time <= range.to && fits) {
+      ticks.push(time);
+    }
+  }
+  return ticks;
+}
+
 /** Ticks one fixed step apart, from the start of the local day of `from`. */
 function fixedTicks({ from, to }: TimeGridRange, ms: number, timeZone: string): number[] {
   const dayStart = dateTimeForTimeZone(timeZone, from).startOf('day').valueOf();

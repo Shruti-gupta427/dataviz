@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { REPO, SCRIPTS, tempDir, writeJson, writeText } from './helpers.ts';
 
-test('coverage matrix references each package report and honors suite overrides', (t) => {
+/** Runs the script on a workspace where each package holds the one given file. */
+function runCoverage(t: TestContext, files: Record<string, string>) {
 	const root = tempDir(t);
 	const plugins = join(root, 'plugins');
 	const script = join(root, '.github/scripts/coverage-report.mjs');
 	writeJson(join(root, '.github/scripts/coverage-suites.json'), { '@plugins/grafana-clock-panel': 'clock' });
 	copyFileSync(join(SCRIPTS, 'coverage-report.mjs'), script);
-	const packages = ['@plugins/grafana-clock-panel', '@shared/core'].map((name) => {
+	const packages = Object.entries(files).map(([name, file]) => {
 		const path = join(plugins, name);
-		writeText(join(path, 'jest.config.js'), '');
+		writeText(join(path, file), '');
 		return { name, path };
 	});
 	symlinkSync(join(REPO, 'plugins/node_modules'), join(plugins, 'node_modules'), 'junction');
@@ -35,6 +36,14 @@ if (process.argv[2] === 'list') {
 	const run = spawnSync(process.execPath, [script, output], {
 		cwd: root, encoding: 'utf8', env: { ...process.env, PATH: root + delimiter + process.env.PATH },
 	});
+	return { run, output };
+}
+
+test('coverage matrix references each package report and honors suite overrides', (t) => {
+	const { run, output } = runCoverage(t, {
+		'@plugins/grafana-clock-panel': 'jest.config.js',
+		'@shared/core': 'jest.config.js',
+	});
 	assert.equal(run.status, 0, run.stderr);
 	const reports = JSON.parse(readFileSync(join(output, 'reports.json'), 'utf8'));
 	assert.deepEqual(reports, [
@@ -50,4 +59,21 @@ if (process.argv[2] === 'list') {
 	checkReport(reports[0].file, 25);
 	checkReport(reports[1].file, 75);
 	checkReport('coverage-summary.json', 50);
+});
+
+test('coverage accepts a package with jest.config.cjs', (t) => {
+	const { run, output } = runCoverage(t, { '@tooling/renderer-playground': 'jest.config.cjs' });
+	assert.equal(run.status, 0, run.stderr);
+	const reports = JSON.parse(readFileSync(join(output, 'reports.json'), 'utf8'));
+	assert.deepEqual(reports, [{
+		suite: 'dataviz/tooling/renderer-playground',
+		package: '@tooling/renderer-playground',
+		file: 'tooling_renderer-playground/bench-summary.json',
+	}]);
+});
+
+test('coverage stops on a package without a Jest configuration', (t) => {
+	const { run } = runCoverage(t, { '@shared/core': 'package.json' });
+	assert.notEqual(run.status, 0);
+	assert.match(run.stderr, /Missing Jest configuration for @shared\/core/);
 });

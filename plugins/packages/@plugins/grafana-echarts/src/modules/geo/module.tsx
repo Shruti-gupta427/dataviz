@@ -1,4 +1,5 @@
 import { FieldConfigProperty, PanelPlugin } from '@grafana/data';
+import { commonOptionsBuilder } from '@grafana/ui';
 import { type EChartsFieldConfig } from 'editor/types';
 import { makeLazyPanel } from 'lib/components/LazyPanel';
 import { loadGeo } from 'lib/echarts/families/loadGeo';
@@ -8,6 +9,7 @@ import { addGeoLayerOptions } from 'lib/grafana/editor/geo/layers';
 import { addGeoViewOptions } from 'lib/grafana/editor/geo/view';
 import { type PanelOptions } from 'types';
 import { makeGeoPanel } from './GeoPanel';
+import { geoPanelChangeHandler } from './panelChange';
 import { geoSuggestionsSupplier } from './suggestions';
 
 // Loads and registers the basemap and the marker option builder before the first render. The async chunk keeps
@@ -29,10 +31,20 @@ export const plugin = new PanelPlugin<PanelOptions, EChartsFieldConfig>(
 )
   // The standard Color option of Grafana, as core Geomap: the Thresholds mode is the default. A marker color from a
   // field uses it. https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/geomap/module.tsx
-  .useFieldConfig({ standardOptions: { [FieldConfigProperty.Filterable]: STANDARD_FILTERABLE_OPTION } })
+  // No panel padding, as core Geomap: the map fills the panel edge to edge.
+  .setNoPadding()
+  .useFieldConfig({
+    standardOptions: { [FieldConfigProperty.Filterable]: STANDARD_FILTERABLE_OPTION },
+    // Core Geomap "Hide in area", an option for overrides. As in core, only Tooltip changes this panel: the marker
+    // and heatmap tooltips have no row for the field.
+    useCustomConfig: (builder) => {
+      commonOptionsBuilder.addHideFrom(builder);
+    },
+  })
   .setPanelOptions((builder, context) => {
     addGeoLayerOptions(addGeoViewOptions(builder), context.options);
     addGeoControlsOptions(builder);
   })
   // Advertise fitness for data with lat/lon, geohash or lookup fields (opts in via `"suggestions": true`).
-  .setSuggestionsSupplier(geoSuggestionsSupplier);
+  .setSuggestionsSupplier(geoSuggestionsSupplier)
+  .setPanelChangeHandler(geoPanelChangeHandler);

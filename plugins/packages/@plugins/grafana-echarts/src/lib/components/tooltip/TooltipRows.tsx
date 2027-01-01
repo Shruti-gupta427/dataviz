@@ -30,8 +30,8 @@ function rowToItem(row: TooltipRow, activeSeriesIndex: number | null): VizToolti
     label: row.label,
     value: row.value,
     color: row.color,
-    colorIndicator: VizTooltipColorIndicator.series,
-    colorPlacement: VizTooltipColorPlacement.first,
+    colorIndicator: row.colorByValue ? VizTooltipColorIndicator.value : VizTooltipColorIndicator.series,
+    colorPlacement: row.colorByValue ? VizTooltipColorPlacement.trailing : VizTooltipColorPlacement.first,
     isActive: row.emphasis ?? (row.seriesIndex != null && row.seriesIndex === activeSeriesIndex),
   };
 }

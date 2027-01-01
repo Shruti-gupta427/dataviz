@@ -32,7 +32,7 @@ import { AnnotationTooltipHeader } from './AnnotationTooltipHeader';
 import { TOOLTIP_MARKER_ATTR } from './constants';
 import { anchorTransform, cursorTransform } from './placement';
 import { TooltipRows } from './TooltipRows';
-import { type EChartsTooltipState } from './types';
+import { type EChartsTooltipState, type OneClickLink } from './types';
 
 /**
  * `mode`/`maxWidth`/`maxHeight` are the panel's own Grafana tooltip options:
@@ -111,9 +111,14 @@ function dedupeBy<T>(items: T[], key: (item: T) => string): T[] {
   });
 }
 
+/** The data links of one source: its own links, or the links of its row. */
+function getSourceLinks({ field, rowIndex, getLinks }: TooltipSource): Array<LinkModel<Field>> {
+  return getLinks ? getLinks() : getFieldDisplayLinks(field, rowIndex);
+}
+
 /** The footer's data links across every source field, deduped like core's own. */
 function collectDataLinks(sources: TooltipSource[]): Array<LinkModel<Field>> {
-  const links = sources.flatMap((source) => getFieldDisplayLinks(source.field, source.rowIndex));
+  const links = sources.flatMap(getSourceLinks);
   return dedupeBy(links, (link) => `${link.title}/${link.href}`);
 }
 
@@ -192,18 +197,16 @@ function groupedLabelFilters(
  * radar polygon or multi-value Single tooltip. Rows spanning several series keep
  * the footer empty because no one of them was clicked.
  */
-function resolveActiveSources(
-  state: EChartsTooltipState,
-  activeSeriesIndex = state.pinnedItem?.seriesIndex
-): TooltipSource[] {
-  const { model } = state;
+function resolveActiveSources(state: EChartsTooltipState): TooltipSource[] {
+  const { model, itemSource, pinned, pinnedItem, activeSeriesIndex } = state;
   if (model == null) {
     return [];
   }
-  if (model.source != null) {
-    return [model.source];
+  const source = model.source ?? itemSource;
+  if (source != null) {
+    return [source];
   }
-  const seriesIndex = activeSeriesIndex ?? singleRowSeriesIndex(model.rows);
+  const seriesIndex = (pinned ? pinnedItem?.seriesIndex : activeSeriesIndex) ?? singleRowSeriesIndex(model.rows);
   if (seriesIndex == null) {
     return [];
   }
@@ -215,12 +218,21 @@ function resolveActiveSources(
  * series, as core takes the closest series. Annotations and exemplars have none: their footer has their links on hover.
  * https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/uPlot/plugins/TooltipPlugin2.tsx
  */
-export function getOneClickLink(state: EChartsTooltipState): LinkModel<Field> | undefined {
-  if (state.model == null || state.model.annotation != null) {
+export function resolveOneClickLink(state: EChartsTooltipState): OneClickLink | undefined {
+  const { model, visible, pinned, synced, oneClick } = state;
+  if (!visible || pinned || synced || model?.annotation != null || model?.exemplar != null) {
     return undefined;
   }
-  const sources = resolveActiveSources(state, state.activeSeriesIndex ?? undefined);
-  return collectDataLinks(sources).find((link) => link.oneClick === true);
+  const source = resolveActiveSources(state).find(({ field }) => field.config.links?.some((link) => link.oneClick));
+  if (source == null) {
+    return undefined;
+  }
+  const { field, rowIndex } = source;
+  if (oneClick?.source.field === field && oneClick.source.rowIndex === rowIndex) {
+    return oneClick;
+  }
+  const link = getSourceLinks(source).find((link) => link.oneClick && link.origin.values.length > 0);
+  return link && { source, link };
 }
 
 function singleRowSeriesIndex(rows: TooltipRow[]): number | undefined {
@@ -287,6 +299,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
  * and the data links of the annotation frame in the footer. The tooltip is under the marker.
  * A hovered exemplar marker shows the fields of the exemplar, and their data links in the footer.
  * https://github.com/grafana/grafana/blob/main/public/app/features/visualization/data-hover/ExemplarTooltip.tsx
+ * The tooltip of a cartesian exemplar is under the marker, and the pointer can go onto it, as core Time series.
+ * A heatmap exemplar tooltip stays at the cursor, as core Heatmap.
  * The footer of a data tooltip has an "Add annotation" button when the caller gives `annotate`.
  * The tooltip of an annotation is interactive with no pin, as core: the pointer can go onto it (`hold`).
  * The header of an annotation that Grafana saved has the "Edit" and "Delete" buttons, as core
@@ -314,10 +328,10 @@ export const EChartsTooltip: React.FC<Props> = ({
   // current cursor without being torn down on every mouse move.
   const placeRef = useRef<() => void>(() => undefined);
 
-  const { model, position, anchor, visible, pinned } = state;
+  const { model, position, anchor, visible, pinned, oneClick } = state;
   const active = visible && model != null && position != null;
-  // The tooltip of an annotation marker is under the marker, as core `AnnotationMarker`.
-  const markerAnchor = model?.annotation != null ? anchor : null;
+  // The tooltip of an annotation marker, and of a cartesian exemplar, is under the marker, as core.
+  const markerAnchor = model?.annotation != null || model?.exemplar?.enterable === true ? anchor : null;
 
   // Positioned imperatively, as core's `TooltipPlugin2` does: writing the
   // transform straight to the node keeps the cursor-follow off React's render
@@ -382,13 +396,12 @@ export const EChartsTooltip: React.FC<Props> = ({
     footer = annotationLinks(model.exemplar);
   } else if (!pinned) {
     // "Click to open": the only part of the footer that core shows on hover.
-    const oneClickLink = getOneClickLink(state);
-    if (oneClickLink) {
-      footer = <VizTooltipFooter dataLinks={[oneClickLink]} />;
+    if (oneClick) {
+      footer = <VizTooltipFooter dataLinks={[oneClick.link]} />;
     }
   } else {
     const sources = resolveActiveSources(state);
-    const dataLinks = collectDataLinks(sources);
+    const dataLinks = collectDataLinks(sources).map((link) => ({ ...link, oneClick: false }));
     const [source] = sources;
     // The action gets the rows that the tooltip shows, which can be `pinnedRows`.
     const onPointAction = action && source ? action.resolve({ ...model, rows }, source) : undefined;
@@ -415,8 +428,8 @@ export const EChartsTooltip: React.FC<Props> = ({
       annotate != null ||
       pointAction
     ) {
-      // `annotate` renders core's "Add annotation" button. The footer hides it when a data
-      // link is one-click, as core.
+      // `annotate` renders core's "Add annotation" button. The footer shows only text for a
+      // one-click link, so a pinned tooltip has it as an ordinary link.
       // https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/VizTooltip/VizTooltipFooter.tsx
       footer = (
         <VizTooltipFooter
@@ -468,9 +481,9 @@ export const EChartsTooltip: React.FC<Props> = ({
         style={{
           // A data tooltip is interactive only when pinned. While hovering it must stay
           // click-through, or it would swallow the pointer and flicker as the
-          // cursor crosses it (core does the same). The tooltip of an annotation is under
-          // its marker, so the pointer can go onto it, as core `AnnotationMarker`.
-          pointerEvents: pinned || annotation != null ? 'auto' : 'none',
+          // cursor crosses it (core does the same). The tooltip of an annotation, and of a
+          // cartesian exemplar, is under its marker, so the pointer can go onto it.
+          pointerEvents: pinned || annotation != null || model.exemplar?.enterable === true ? 'auto' : 'none',
           maxWidth: maxWidth ?? 'none',
         }}
         // The tooltip of an annotation stays open while the pointer is on it.
@@ -489,6 +502,8 @@ export const EChartsTooltip: React.FC<Props> = ({
             <AnnotationTooltipHeader
               time={String(model.header.value)}
               count={annotation.cluster && `${annotation.cluster.length} annotations`}
+              alertState={annotation.alertState}
+              avatarUrl={annotation.avatarUrl}
             >
               {annotationActions(annotation)}
               {pinned && <span className={styles.closeButtonSpace} />}

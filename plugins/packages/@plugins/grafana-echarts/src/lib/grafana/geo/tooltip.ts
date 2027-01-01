@@ -41,3 +41,18 @@ export function getMarkerTooltipRows(
       };
     });
 }
+
+/**
+ * The tooltip rows of a GeoJSON feature, as core `DataHoverRow`: one row for each property, in the order of the file.
+ * A property named `geometry` gives no row, because core keeps the shape under that name. The text of a value is the
+ * text of core `DataHoverView` for a field with no display processor. An object or an array is JSON text.
+ * https://github.com/grafana/grafana/blob/main/public/app/features/visualization/data-hover/DataHoverRow.tsx
+ */
+export function getFeatureTooltipRows(properties: Record<string, unknown>): Array<{ label: string; value: string }> {
+  return Object.entries(properties)
+    .filter(([label]) => label !== 'geometry')
+    .map(([label, value]) => ({
+      label,
+      value: typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value),
+    }));
+}

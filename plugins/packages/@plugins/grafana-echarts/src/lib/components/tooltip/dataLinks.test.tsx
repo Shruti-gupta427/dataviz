@@ -1,9 +1,12 @@
-import { type DataFrame, FieldType, toDataFrame } from '@grafana/data';
+import { type DataFrame, FieldType, LoadingState, type ReduceDataOptions, toDataFrame } from '@grafana/data';
+import { StackingMode } from '@grafana/schema';
 import { act, screen } from '@testing-library/react';
 import { type EChartsType } from 'echarts';
 import { type SeriesType } from 'editor/types';
 import { type ChartFamily } from 'lib/echarts/charts/autoSeriesType';
 
+import { applyTestFieldConfig } from 'test/fieldConfig';
+import { defaultTimeRange } from 'test/panel';
 import {
   clickAt,
   DISPATCH_SETTLE_MS,
@@ -128,6 +131,38 @@ describe('pinned tooltip data links', () => {
     expect(screen.getByText(LINK_TITLE)).toBeInTheDocument();
   });
 
+  // Core gives a link the value of a calculated slice, and the row of an "All values" slice.
+  it.each<[string, SeriesType, ReduceDataOptions, string]>([
+    ['a calculated pie slice', 'pie', { calcs: ['sum'], values: false }, 'value 104'],
+    ['a calculated funnel slice', 'funnel', { calcs: ['sum'], values: false }, 'value 104'],
+    ['a pie slice of a row', 'pie', { calcs: [], values: true, limit: 1 }, 'row 0'],
+    ['a funnel slice of a row', 'funnel', { calcs: [], values: true, limit: 1 }, 'row 0'],
+  ])('resolves the links of %s as core', async (_name, seriesType, reduceOptions, title) => {
+    const series = applyTestFieldConfig([
+      toDataFrame({ fields: [{ name: 'cpu', type: FieldType.number, values: [12, 30, 22, 40] }] }),
+    ]);
+    const [cpu] = series[0].fields;
+    cpu.config = { ...cpu.config, links: [{ title: LINK_TITLE, url: '' }] };
+    cpu.getLinks = ({ calculatedValue, valueRowIndex }) => [
+      {
+        title: valueRowIndex === undefined ? `value ${calculatedValue?.numeric}` : `row ${valueRowIndex}`,
+        href: '',
+        target: '_self',
+        origin: cpu,
+      },
+    ];
+    const chart = await renderTooltipPanel({
+      frames: [],
+      seriesType,
+      family: 'part-to-whole',
+      options: { reduceOptions, animation: { enabled: false } },
+      panelProps: { data: { state: LoadingState.Done, series, timeRange: defaultTimeRange } },
+    });
+    await hoverAndPin(chart, [[200, 100]]);
+
+    expect(screen.getByRole('menuitem')).toHaveTextContent(title);
+  });
+
   // Each number field is one axis, each row one polygon. The link is on one axis
   // field and resolves at the row of the pinned polygon.
   it('resolves a radar polygon back to its axis fields at its row', async () => {
@@ -215,6 +250,47 @@ describe('pinned tooltip data links', () => {
     ]);
 
     expect(screen.getByText(LINK_TITLE)).toBeInTheDocument();
+  });
+
+  // These charts join the queries on x, so a row of the chart is not the row of the query. The last digit of each
+  // value is its time.
+  it.each<[string, SeriesType, Partial<PanelOptions>, [number, number], string[]]>([
+    ['stacked bars', 'bar', { stacking: StackingMode.Normal }, [230, 200], ['q1 23']],
+    ['stacked lines', 'line', { stacking: StackingMode.Normal }, [230, 200], ['q1 23']],
+    ['bars with an X Axis field', 'bar', { xField: 'time' }, [214, 200], ['median 33']],
+    ['a boxplot', 'boxplot', {}, [214, 120], ['min 13', 'q1 23', 'median 33', 'q3 43', 'max 53']],
+  ])('resolves %s back to the row of each query', async (_name, seriesType, options, point, links) => {
+    const query = (times: number[], names: string[], first: number) =>
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: times.map((time) => 1783137600000 + time * 1_800_000) },
+          ...names.map((name, i) => ({
+            name,
+            type: FieldType.number,
+            values: times.map((time) => first + i * 10 + time),
+          })),
+        ],
+      });
+    const series = applyTestFieldConfig([
+      query([1, 3, 5], ['min', 'q1'], 10),
+      query([2, 3, 4], ['median', 'q3', 'max'], 30),
+    ]);
+    for (const field of series.flatMap(({ fields }) => fields)) {
+      field.config = { ...field.config, links: [{ title: LINK_TITLE, url: '' }] };
+      field.getLinks = ({ valueRowIndex }) => [
+        { title: `${field.name} ${field.values[valueRowIndex!]}`, href: '', target: '_self', origin: field },
+      ];
+    }
+    const chart = await renderTooltipPanel({
+      frames: [],
+      seriesType,
+      family: 'cartesian',
+      options: { ...options, animation: { enabled: false } },
+      panelProps: { data: { state: LoadingState.Done, series, timeRange: defaultTimeRange } },
+    });
+    await hoverAndPin(chart, [point]);
+
+    expect(screen.getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual(links);
   });
 
   /**

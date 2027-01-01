@@ -1,0 +1,600 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Uptime of the five services of the stack and the service level of Grafana, from Prometheus.",
+  "editable": true,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "type": "dashboards",
+      "title": "Observability dashboards",
+      "tags": ["observability"],
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "grafana-echartsgauge-panel",
+      "title": "Uptime",
+      "description": "Chart type: gauge, Circle. Use case: compare the uptime of the services. The colors change at 99% and 99.9%, also when the Objective selector has a different value.",
+      "options": {
+        "seriesType": "gauge",
+        "shape": "circle",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "barWidthFactor": 0.3,
+        "showThresholdMarkers": false
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "max": 1,
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.99
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "avg by (service_name) (avg_over_time(up{service_name=~\"$service\"}[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "{{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "grafana-echartsstat-panel",
+      "title": "Error budget left (objective: ${objective:text})",
+      "description": "Chart type: stat, with a background color. Use case: decide if a release can go out. A value below 0 means that the budget is spent. The value is for the HTTP requests of Grafana.",
+      "options": {
+        "seriesType": "stat",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "percentunit",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "1 - (\n  (sum(increase(grafana_http_request_duration_seconds_count{status_code=~\"5..\"}[$__range])) or vector(0))\n  / sum(increase(grafana_http_request_duration_seconds_count[$__range]))\n) / (1 - $objective)",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "Error budget left"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "grafana-echartsstatetimeline-panel",
+      "title": "Service up or down",
+      "description": "Chart type: state timeline. Use case: see when an outage started, and how long it was.",
+      "options": {
+        "seriesType": "custom",
+        "mergeValues": true,
+        "showValue": "auto",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (service_name) (up{service_name=~\"$service\"})",
+          "instant": false,
+          "range": true,
+          "legendFormat": "{{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "grafana-echartsstatushistory-panel",
+      "title": "Failed spans by service, each 5 minutes",
+      "description": "Chart type: status history. Use case: see if a problem comes back. Each cell is the share of failed spans in 5 minutes. Click a cell, and the link opens the logs of the service. A new stack needs 5 to 10 minutes for the first cells.",
+      "interval": "5m",
+      "options": {
+        "seriesType": "custom",
+        "showValue": "auto",
+        "rowHeight": 0.8,
+        "colWidth": 0.9,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "percentunit",
+          "decimals": 1,
+          "links": [
+            {
+              "title": "Logs of ${__field.labels.service}",
+              "url": "/d/echarts-lgtm-logs?${__url_time_range}&var-service=${__field.labels.service}"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(\n    sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"alloy|grafana|loki|prometheus\", service=~\"$service\", status_code=\"STATUS_CODE_ERROR\"}[5m]))\n  or\n    sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"alloy|grafana|loki|prometheus\", service=~\"$service\"}[5m])) * 0\n)\n/ sum by (service) (rate(traces_spanmetrics_calls_total{service=~\"alloy|grafana|loki|prometheus\", service=~\"$service\"}[5m]))",
+          "instant": false,
+          "range": true,
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "grafana-echartsparttowhole-panel",
+      "title": "Requests by result and speed",
+      "description": "Chart type: funnel. Use case: see if more requests are lost to errors or to latency. Each step is a part of the step above it. The Objective and Service selectors do not change this panel: it counts the HTTP requests of Grafana.",
+      "options": {
+        "seriesType": "funnel",
+        "reduceOptions": {
+          "values": false,
+          "calcs": ["lastNotNull"],
+          "fields": ""
+        },
+        "displayLabels": ["name", "value"],
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 10,
+        "x": 0,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(grafana_http_request_duration_seconds_count[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "All requests"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(grafana_http_request_duration_seconds_count{status_code!~\"5..\"}[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "No server error"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(grafana_http_request_duration_seconds_bucket{status_code!~\"5..\", le=\"0.25\"}[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "In 250 ms"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(grafana_http_request_duration_seconds_bucket{status_code!~\"5..\", le=\"0.005\"}[$__range]))",
+          "format": "time_series",
+          "instant": true,
+          "range": false,
+          "legendFormat": "In 5 ms"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "grafana-echartsgeo-panel",
+      "title": "Uptime by region (example regions)",
+      "description": "Chart type: geo, markers layer. Use case: see if an outage is in one region. The uptime is real. The regions are not: all services run on one computer, so the query gives each service a country code.",
+      "options": {
+        "seriesType": "map",
+        "view": {
+          "id": "zero",
+          "lat": 10,
+          "lon": 0,
+          "zoom": 1
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Services",
+            "location": {
+              "mode": "lookup",
+              "lookup": "region",
+              "gazetteer": "public/gazetteer/countries.json"
+            },
+            "tooltip": true,
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 10,
+                  "min": 2,
+                  "max": 15
+                },
+                "color": {
+                  "field": "Uptime",
+                  "fixed": "green"
+                },
+                "opacity": 0.9,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "symbolAlign": {
+                  "horizontal": "center",
+                  "vertical": "center"
+                },
+                "text": {
+                  "mode": "field",
+                  "field": "service_name",
+                  "fixed": ""
+                },
+                "textConfig": {
+                  "fontSize": 12,
+                  "textAlign": "center",
+                  "textBaseline": "middle",
+                  "offsetX": 0,
+                  "offsetY": 18
+                },
+                "rotation": {
+                  "fixed": 0,
+                  "mode": "mod",
+                  "min": -360,
+                  "max": 360
+                }
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Uptime"
+            }
+          }
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lgtm-prometheus"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 14,
+        "x": 10,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.99
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "lgtm-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "label_replace(avg by (service_name) (avg_over_time(up{service_name=\"alloy\", service_name=~\"$service\"}[$__range])), \"region\", \"AU\", \"\", \"\")\nor\nlabel_replace(avg by (service_name) (avg_over_time(up{service_name=\"grafana\", service_name=~\"$service\"}[$__range])), \"region\", \"US\", \"\", \"\")\nor\nlabel_replace(avg by (service_name) (avg_over_time(up{service_name=\"loki\", service_name=~\"$service\"}[$__range])), \"region\", \"DE\", \"\", \"\")\nor\nlabel_replace(avg by (service_name) (avg_over_time(up{service_name=\"prometheus\", service_name=~\"$service\"}[$__range])), \"region\", \"BR\", \"\", \"\")\nor\nlabel_replace(avg by (service_name) (avg_over_time(up{service_name=\"tempo\", service_name=~\"$service\"}[$__range])), \"region\", \"ZA\", \"\", \"\")",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["echarts", "lgtm", "observability"],
+  "templating": {
+    "list": [
+      {
+        "name": "objective",
+        "label": "Objective",
+        "description": "The share of requests that must have no server error.",
+        "type": "custom",
+        "query": "90% : 0.9, 95% : 0.95, 99% : 0.99, 99.9% : 0.999",
+        "current": {
+          "text": "99%",
+          "value": "0.99"
+        },
+        "options": [],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "service",
+        "label": "Service",
+        "description": "The services to show.",
+        "hide": 0,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "text": ["All"],
+          "value": ["$__all"]
+        },
+        "options": [],
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "lgtm-prometheus"
+        },
+        "definition": "label_values(up, service_name)",
+        "query": {
+          "query": "label_values(up, service_name)",
+          "refId": "service"
+        },
+        "refresh": 2,
+        "sort": 1
+      }
+    ]
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "LGTM: SLO and availability",
+  "uid": "echarts-lgtm-slo-availability",
+  "weekStart": ""
+}

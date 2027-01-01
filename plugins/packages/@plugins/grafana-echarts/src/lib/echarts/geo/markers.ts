@@ -16,7 +16,7 @@ import { type GeoRoute } from 'lib/grafana/geo/route';
 import { type BasemapStyle } from 'lib/grafana/geo/style';
 import { type CoreMapView } from 'lib/grafana/geo/view';
 import { BASEMAP_NAME } from './basemap';
-import { buildGeoJsonSeries } from './geojson';
+import { buildGeoJsonHoverSeries, buildGeoJsonSeries } from './geojson';
 import { buildHeatmapHoverSeries, buildHeatmapLayer } from './heatmap';
 import { buildTextLabel } from './label';
 import { buildRouteSeries, buildRouteTextSeries } from './route';
@@ -178,12 +178,44 @@ function buildMarkerSeries(layer: GeoMarkers, textZ: number, tooltip: GeoTooltip
 const layerZ = (layerIndex: number) => TEXT_Z + layerIndex * Z_PER_LAYER;
 
 /**
+ * True when a GeoJSON layer with a tooltip is over a point with a tooltip for the mouse: a marker of an earlier layer,
+ * or a heatmap point, because the heatmap hover targets are below each layer.
+ */
+function hasShapeOverPoint({ geojson, layers, heatmaps }: GeoMarkersInput): boolean {
+  const heat = heatmaps.some((heatmap) => heatmap.tooltip && heatmap.points.length > 0);
+  return geojson.some(
+    (shapes) =>
+      shapes.tooltip &&
+      shapes.features.length > 0 &&
+      (heat || layers.some((l) => l.tooltip && l.markers.length > 0 && l.layerIndex < shapes.layerIndex))
+  );
+}
+
+/**
+ * The series of the GeoJSON layers. A marker or a heatmap point has its tooltip also below a shape, as the point is
+ * the smaller target. If a shape is over a point, the drawn series of all layers do not react to the mouse, and hidden
+ * copies below the points give the tooltips. All layers change, so that the top shape keeps the mouse.
+ */
+function buildShapeSeries(input: GeoMarkersInput): CustomSeriesOption[] {
+  const below = hasShapeOverPoint(input);
+  return input.geojson.flatMap((layer) => {
+    const z = layerZ(layer.layerIndex);
+    if (!layer.tooltip) {
+      return [buildGeoJsonSeries(layer, z)];
+    }
+    return below
+      ? [buildGeoJsonSeries(layer, z), buildGeoJsonHoverSeries(layer, input.tooltip)]
+      : [buildGeoJsonSeries(layer, z, input.tooltip)];
+  });
+}
+
+/**
  * The basemap, the features of each GeoJSON layer, the markers of each core markers layer, the points of each heatmap
  * layer and the line of each route layer. A later layer draws over the layers before it.
  */
 export function buildGeoOption(input: GeoMarkersInput): EChartGeoOption {
   const series: EChartGeoSeries[] = [
-    ...input.geojson.map((layer) => buildGeoJsonSeries(layer, layerZ(layer.layerIndex))),
+    ...buildShapeSeries(input),
     ...input.layers.flatMap((layer) => buildMarkerSeries(layer, layerZ(layer.layerIndex), input.tooltip)),
   ];
   const visualMap: VisualMapComponentOption[] = [];

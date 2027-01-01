@@ -29,6 +29,7 @@ so a panel switched from core keeps its settings.
 | Page size (enable pagination)   | `perPage`, no default. Page buttons below the chart. The legend lists the states of the page                                                                 | Supported     | [integration: shows the lanes of the selected page after a change of page][integration], [integration: shows no page buttons with no page size][integration], [integration: makes no page for a field that the panel cannot draw][integration], [integration: shows the last page when the data changes and the selected page no longer exists][integration]                                               | [parity dashboard][db-parity] · [#29][live-29] |
 | Legend                          | Read-only `VizLegend`: threshold steps, or state colours                                                                                                     | Supported     | [unit: lists each state with its mapped colour][prepare], [unit: lists threshold steps in threshold colour mode][prepare], [unit: has no items in a continuous colour mode][prepare]                                                                                                                                                                                                                       | [parity dashboard][db-parity] · [#7][live-7]   |
 | Tooltip mode                    | Single, All and Hidden. All lists each lane at the time under the pointer. The header is the start of the hovered state. Sort and hide zeros are not applied | Partial       | [unit: shows start - end, the lane value with its swatch, and the duration][tooltip] · [integration: lists the state of each lane at the hovered time in the All tooltip][tooltip-int], [integration: shows the states at the pointer in the second half of a bar in the All tooltip][tooltip-int], [integration: shows the start of the state of the hovered lane in the All tooltip header][tooltip-int] | [parity dashboard][db-parity] · [#5][live-5]   |
+| Tooltip color mark              | As core: with a color scheme by value, a dot after the value, else a line before the lane name                                                               | Supported     | [integration: marks a lane of a %s by the color scheme of its field][color-mark]                                                                                                                                                                                                                                                                                                                           | [parity dashboard][db-parity]                  |
 | Dashboard Graph tooltip         | Crosshair, and each lane at that time in the shared tooltip. See "Differences from core"                                                                     | Partial       | [integration: lists the state of each lane at the time of another panel, also in a Single State timeline][sync]                                                                                                                                                                                                                                                                                            | [shared crosshair dashboard][db-sync]          |
 | Annotations                     | —                                                                                                                                                            | Not supported | —                                                                                                                                                                                                                                                                                                                                                                                                          | —                                              |
 
@@ -43,6 +44,7 @@ so a panel switched from core keeps its settings.
 | Thresholds            | Grafana `field.display`; merged by step                                            | Supported     | [unit: merges numbers in threshold colour mode by threshold step][prepare]                                                               | [parity dashboard][db-parity] · [#11][live-11] |
 | Connect null values   | `custom.spanNulls`: Never, Always or a threshold, as core's `nullToUndefThreshold` | Supported     | [canvas: connect null values always][canvas], [integration: closes the gap of a null with Connect null values][integration]              | [parity dashboard][db-parity] · [#25][live-25] |
 | Disconnect values     | `custom.insertNulls`: Grafana `applyNullInsertThreshold`                           | Supported     | [canvas: disconnect values over 15 minutes][canvas], [integration: adds gaps with Disconnect values under the row interval][integration] | [parity dashboard][db-parity] · [#27][live-27] |
+| Data links            | Grafana `getLinks`, also with One click. See "Differences from core"               | Supported     | [integration: shows the link of the hovered item, and a click opens it with no pin: %s][one-click]                                       | [parity dashboard][db-parity] · [#31][live-31] |
 | Axis placement, width | —                                                                                  | Not supported | —                                                                                                                                        | —                                              |
 | Hide in area          | —                                                                                  | Not supported | —                                                                                                                                        | —                                              |
 
@@ -61,6 +63,9 @@ so a panel switched from core keeps its settings.
 - **X axis ticks.** ECharts puts fewer ticks on the time axis than core (hourly against every 30
   minutes on a 6 h range). All the time-axis families share this.
 - **Hover.** Core lightens the hovered bar. This panel does not.
+- **Data links.** Core loads the page again for a one-click link that opens in the same tab. This panel
+  does not. The variables of a link read the frame of the query, not the joined frame of core. Thus, for
+  merged threshold steps, `${__value.raw}` is the value and not the name of the step.
 - **Shared crosshair and shared tooltip.** The time in the header of the shared tooltip is the time of
   the other panel. Core shows the start of one of the listed states. Core State timeline publishes the
   start of the hovered state, not the time of the pointer. Thus, for a hover of a core State timeline,
@@ -88,6 +93,7 @@ so a panel switched from core keeps its settings.
 [tooltip]: ../../lib/echarts/tooltip/timeline.test.ts
 [tooltip-int]: ../../lib/components/timeline-tooltip.integration.test.tsx
 [sync]: ../../lib/components/cursor-sync.integration.test.tsx
+[one-click]: ../../lib/components/one-click-links.integration.test.tsx
 [db-parity]: ../../../provisioning/dashboards/timeline/timeline-core-parity.json
 [db-sync]: ../../../provisioning/dashboards/cursor-sync.json
 [live-3]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=3
@@ -100,5 +106,7 @@ so a panel switched from core keeps its settings.
 [live-25]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=25
 [live-27]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=27
 [live-29]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=29
+[live-31]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=31
 [live-17]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=17
 [live-19]: http://localhost:3001/d/echarts-state-timeline-parity?viewPanel=19
+[color-mark]: ../../lib/echarts/tooltip/colorMark.integration.test.ts

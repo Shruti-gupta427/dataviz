@@ -35,7 +35,8 @@ import {
 export const heatmapChartModule: ChartModule = {
   legend: DEFAULT_CHART_LEGEND,
   rebuildOnResize: rebuildAnnotationsOnResize,
-  updateAxesOnResize: (ctx) => (ctx.options.heatmapLayout ?? heatmapLayoutDefault) !== 'matrix',
+  measureGridWidth: rebuildAnnotationsOnResize,
+  updateAxesOnResize: true,
 
   getDataIssue(ctx) {
     return getHeatmapIssue(ctx.frames, ctx.options.heatmapLayout ?? heatmapLayoutDefault);
@@ -75,7 +76,7 @@ export const heatmapChartModule: ChartModule = {
     }
     // Made at the first synced hover, not at each render.
     let tooltip: SyncedTooltip | undefined;
-    return (time) => (tooltip ??= getBinnedHeatmapSyncedTooltip(ctx))(time);
+    return (time, timeToX) => (tooltip ??= getBinnedHeatmapSyncedTooltip(ctx))(time, timeToX);
   },
 
   buildOption(

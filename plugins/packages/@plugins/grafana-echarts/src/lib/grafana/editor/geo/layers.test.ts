@@ -73,6 +73,7 @@ describe('geo layer options', () => {
       'config.weight',
       'config.radius',
       'config.blur',
+      'opacity',
       ...TOOLTIP,
     ]);
     expect(access.getValue('config.weight')).toEqual({ fixed: 1, min: 0, max: 1 });
@@ -87,6 +88,7 @@ describe('geo layer options', () => {
       'config.style.color.fixed',
       'config.style.opacity',
       'config.rules',
+      'opacity',
       ...TOOLTIP,
     ]);
     expect(access.getValue('config.src')).toBe('public/maps/countries.geojson');
@@ -105,6 +107,7 @@ describe('geo layer options', () => {
       'location.mode',
       ...STYLE_PATHS.filter((p) => p !== 'config.style.rotation'),
       'config.arrow',
+      'opacity',
       ...TOOLTIP,
     ]);
     expect(access.getValue('config.arrow')).toBe(0);
@@ -116,7 +119,35 @@ describe('geo layer options', () => {
     const layer = markers('a', { config: { style: { size: { fixed: 9 } } }, tooltip: false });
     const { access, onChange } = layerItems({ layers: [layer] }, 0);
     access.onChange('type', 'heatmap');
-    expect(onChange).toHaveBeenCalledWith('layers', [{ ...layer, type: 'heatmap', config: {} }]);
+    expect(onChange).toHaveBeenCalledWith('layers', [{ ...layer, type: 'heatmap', config: {}, opacity: 0.4 }]);
+  });
+
+  it.each(['heatmap', 'route', 'geojson'])('gives a new %s layer the opacity of a new core layer', (type) => {
+    const { access, onChange } = layerItems({}, 0);
+    access.onChange('type', type);
+    expect(onChange).toHaveBeenCalledWith('layers', [expect.objectContaining({ type, opacity: 0.4 })]);
+  });
+
+  it.each([0, 0.7])('keeps a saved opacity of %p when a markers layer gets another type', (opacity) => {
+    const { access, onChange } = layerItems({ layers: [markers('a', { opacity })] }, 0);
+    access.onChange('type', 'route');
+    expect(onChange).toHaveBeenCalledWith('layers', [expect.objectContaining({ type: 'route', opacity })]);
+  });
+
+  it('adds no opacity when a saved layer changes between other types, as core', () => {
+    const { access, onChange } = layerItems({ layers: [{ type: 'heatmap', name: 'h' }] }, 0);
+    access.onChange('type', 'route');
+    expect(onChange.mock.calls[0][1][0]).not.toHaveProperty('opacity');
+  });
+
+  it.each(['heatmap', 'route', 'geojson'])('shows 1 for a saved %s layer with no opacity, as core', (type) => {
+    const { access, paths } = layerItems({ layers: [{ type, name: 'l' }] }, 0);
+    expect(paths).toContain('opacity');
+    expect(access.getValue('opacity')).toBe(1);
+  });
+
+  it('gives a markers layer no opacity slider, as core', () => {
+    expect(layerItems({ layers: [markers('a')] }, 0).paths).not.toContain('opacity');
   });
 
   it('gives the default layer options for an unset layers option', () => {

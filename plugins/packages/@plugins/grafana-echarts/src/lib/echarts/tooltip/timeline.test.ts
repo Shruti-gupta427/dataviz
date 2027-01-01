@@ -9,7 +9,10 @@ import {
   type TimelineItem,
 } from './timeline';
 
-const field = toDataFrame({ fields: [{ name: 'state', type: FieldType.string, values: ['OK'] }] }).fields[0];
+// A color of the series, so the rows have no dot: a field with no color mode reads as From thresholds.
+const field = toDataFrame({
+  fields: [{ name: 'state', type: FieldType.string, values: ['OK'], config: { color: { mode: 'palette-classic' } } }],
+}).fields[0];
 const items: TimelineItem[] = [
   {
     laneIndex: 0,
@@ -122,6 +125,13 @@ describe('buildTimelineMultiTooltipModel', () => {
   it('shows the start of the state of the first lane with a state when no lane with a state is hovered', () => {
     expect(produce(16, NO_LANE)?.header.coordinate).toEqual({ type: 'time', value: 10 });
     expect(produce(5, 1)?.header.coordinate).toEqual({ type: 'time', value: 0 });
+  });
+
+  it('has the state of the hovered lane as its source, and none when no lane with a state is hovered', () => {
+    expect(produce(16, 0)?.source).toEqual({ field, rowIndex: 1 });
+    expect(produce(16, 1)?.source).toEqual({ field, rowIndex: 0 });
+    expect(produce(16, NO_LANE)?.source).toBeUndefined();
+    expect(produce(5, 1)?.source).toBeUndefined();
   });
 
   it('has no row for a lane with no state at that time', () => {

@@ -1,4 +1,5 @@
 import { type DataFrame, type GrafanaTheme2, type TimeRange } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import { TooltipDisplayMode } from '@grafana/schema';
 import { type XAXisOption } from 'echarts/types/src/coord/cartesian/AxisModel';
 import { resolveTimelineOptions } from 'editor/timeline';
@@ -20,7 +21,7 @@ import { findOutsideDataRange, type TimeSpan } from 'lib/grafana/time/outsideRan
 import { prepareTimeline } from 'lib/grafana/timeline/prepareTimeline';
 import { type TimelineMode, type TimelineModel, type TimelinePrepareResult } from 'lib/grafana/timeline/types';
 import { getTimeXTicks } from 'lib/echarts/axes/timeXTicks';
-import { getCrosshairAxisPointer } from 'lib/echarts/tooltip/option';
+import { getPointerTooltipOption } from 'lib/echarts/tooltip/option';
 import { buildTimelineMultiTooltipModel, buildTimelineSyncedTooltipModel } from 'lib/echarts/tooltip/timeline';
 import { type ChartContext, type ChartModule, type EChartTimelineOption } from './types';
 
@@ -108,18 +109,21 @@ function getSampleAxisBounds(model: TimelineModel, timeRange: TimeRange): { min:
   };
 }
 
+/** Core's message, with its translations. Its `<br/>` tags are line breaks here. */
+const getTooManyPointsMessage = (count: number) =>
+  t(
+    'status-history.status-history-panel.too-many-points',
+    'Too many points to visualize properly. <br/>Update the query to return fewer points. <br/>({{count}} points received)',
+    { ns: 'grafana', count }
+  ).replace(/\s*<br\s*\/?>/g, '\n');
+
 export const timelineChartModule: ChartModule = {
   legend: DEFAULT_CHART_LEGEND,
   updateAxesOnResize: true,
 
-  // "All" keeps the `axis` trigger only for the crosshair. `getPointerTooltip` gives the
-  // content at the pointer. Single and Hidden use the panel tooltip.
-  // https://echarts.apache.org/en/option.html#tooltip.showContent
+  // Single and Hidden use the panel tooltip.
   getTooltipOption(ctx) {
-    if (ctx.options.tooltip?.mode !== TooltipDisplayMode.Multi) {
-      return undefined;
-    }
-    return { show: true, trigger: 'axis', showContent: false, axisPointer: getCrosshairAxisPointer() };
+    return ctx.options.tooltip?.mode === TooltipDisplayMode.Multi ? getPointerTooltipOption() : undefined;
   },
 
   getPointerTooltip(ctx) {
@@ -161,6 +165,22 @@ export const timelineChartModule: ChartModule = {
     return prepare(ctx).issue;
   },
 
+  getXTickTimes(ctx) {
+    return prepare(ctx).model?.sampleTimes;
+  },
+
+  getSizeIssue(ctx, panelWidth) {
+    // A hidden element of the Renderer has no width. It shows nothing, so it has no issue.
+    if (timelineMode(ctx) !== 'samples' || panelWidth <= 0) {
+      return undefined;
+    }
+    // Core's limit: a status grid needs space between its values (`StatusHistoryPanel.tsx`).
+    const rows = prepare(ctx).model?.firstFrameRows;
+    return rows != null && rows > panelWidth / 2
+      ? { reason: 'too-many-points', message: getTooManyPointsMessage(rows) }
+      : undefined;
+  },
+
   buildOption(ctx, { isGrafanaLegend, plotWidth }): EChartTimelineOption | null {
     const { model } = prepare(ctx);
     if (!model || model.lanes.length === 0) {
@@ -173,9 +193,10 @@ export const timelineChartModule: ChartModule = {
     const bands = getTimelineLaneBands(model.lanes.length, rowHeight);
     const axisStyle = getCartesianAxisStyle(theme);
 
+    const axisRange = mode === 'samples' ? getSampleAxisBounds(model, timeRange) : getTimeAxisBounds(timeRange);
     const xAxis = mergeAxisStyle<XAXisOption>(cartesianTimeDefaultOptions.xAxis, axisStyle, {
-      ...(mode === 'samples' ? getSampleAxisBounds(model, timeRange) : getTimeAxisBounds(timeRange)),
-      ...getTimeXTicks(timeRange, timeZone, plotWidth),
+      ...axisRange,
+      ...getTimeXTicks(timeRange, timeZone, plotWidth, model.sampleTimes && { times: model.sampleTimes, axisRange }),
       axisPointer: { snap: false },
       zlevel: options.zLevel?.axis,
     });

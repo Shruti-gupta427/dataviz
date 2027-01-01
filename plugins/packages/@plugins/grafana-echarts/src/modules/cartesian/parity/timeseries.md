@@ -25,18 +25,19 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------ |
 | Tooltip: mode (Single/All/Hidden)                  | `tooltip.mode`                                                                                         | Supported    |
 | Tooltip: hover sort, hide zeros, max width         | `tooltip.sort`, `tooltip.hideZeros`, `tooltip.maxWidth` (React `VizTooltip`)                           | Supported    |
+| Tooltip: color mark                                | A color scheme by value gives a dot after the value, and other schemes a line before the name          | Supported    |
 | Dashboard Graph tooltip: crosshair, tooltip        | Hover time on the panel event bus, both ways. A synced tooltip has the All rows. See "Notes / gaps"    | Partial      |
 | Dashboard Graph tooltip: hovered series            | Series name on the panel event bus, both ways. See "Notes / gaps"                                      | ECharts-only |
 | Legend: visibility, mode, placement, width, values | Grafana legend via `addLegendOptions`                                                                  | Supported    |
 | Legend: series show/hide + color (interactive)     | `VizLegend` writes `hideFrom`/color field-config overrides                                             | Supported    |
 | Legend: series visibility filter (names, labels)   | `legend.enableFacetedFilter` (`LegendSeriesFilter`). No pin to sidebar, collapsed groups or Select all | Partial      |
 | Axis: time zone editor                             | `timezone`: the first zone sets the time axis and the tooltip time. See "Notes / gaps"                 | Partial      |
-| Annotations: points and regions                    | `data.annotations` drawn as a dashed `markLine` (points, region edges) and a `markArea` band (regions) | Partial      |
-| Annotations: markers and tooltip                   | A `custom` series draws the markers under the plot; its item tooltip shows the annotation              | Partial      |
+| Annotations: points and regions                    | `data.annotations` drawn as a dashed `markLine` (points, region edges) and a `markArea` band (regions) | Supported    |
+| Annotations: markers and tooltip                   | A `custom` series draws the markers under the plot, with an item tooltip. See "Notes / gaps"           | Partial      |
 | Annotations: add from the chart                    | Tooltip "Add annotation" button, ctrl/cmd + click (point), ctrl/cmd + drag (region), editor form       | Partial      |
 | Annotations: Hide lines and areas                  | Custom switch on `options.annotations`: `lines.width` and `regions.opacity`                            | Supported    |
 | Annotations: Enable multi-row annotations          | `options.annotations.multiLane`: a row of markers for each annotation frame                            | Supported    |
-| Annotations: Enable annotation clustering          | `options.annotations.clustering`: the markers of a frame at 24 px or less join into one region         | Partial      |
+| Annotations: Enable annotation clustering          | `options.annotations.clustering`: the markers of a frame at 24 px or less join into one region         | Supported    |
 | Exemplars                                          | `data.annotations` frames named `exemplar`: a `custom` series draws the markers, with an item tooltip  | Supported    |
 | —                                                  | `editorMode` radio (Default / Advanced editor tiers)                                                   | ECharts-only |
 | —                                                  | Advanced: `performance.downsampling` (LTTB), `animation.enabled` (off by default)                      | Advanced     |
@@ -67,6 +68,8 @@ so a switch from core Time series keeps the settings ([panelChange](../../../lib
 Connect null values follows core `nullToUndefThreshold`. A threshold leaves the connected null rows out of the
 ECharts series data, and the tooltip maps each point back to its frame row. The frame values do not change. On a
 category axis, a threshold is not supported: the line breaks at each null, and the panel shows a warning notice.
+The transformation "Join by field" leaves an `undefined` cell where a series has no row. As core, the line connects over
+these cells and breaks only at a null.
 Dashboard: [cartesian-span-nulls.json](../../../../provisioning/dashboards/cartesian/cartesian-span-nulls.json)
 (ECharts and core pairs). Tests: `span-nulls.canvas.test.tsx`, `span-nulls.integration.test.tsx`, `spanNulls.test.ts`.
 
@@ -227,9 +230,8 @@ byValue + bySeries).
   a move up or down. Thus, for a core panel, the horizontal line follows the pointer on its plot (`u-over`). While a
   click pins the core tooltip, core locks its cursor, and the line stays at the height of the click. A click that pins
   no tooltip, for example when the tooltip is off, does not stop the line. Differences from core:
-  - Series with different time steps: core shows each series at its own nearest point. The panel shows only the
-    series that have a point at the nearest time, as its All tooltip. For example, with one series every 10 minutes
-    and one every hour, at 04:30 core shows `dense 21` and `sparse 30`, and the panel shows `dense 21`.
+  - All rows, also in the All tooltip of the panel: core counts the times of a series that a legend click hides, so
+    its header can show a time with no drawn point. This panel uses only the times of the drawn series.
   - Core panels draw the horizontal line of a hover of this panel at half of the plot height, because
     `EventBusPlugin` does not read `point.panelRelY`.
   - A drag does not sync. Core shows the selected band on the other core panels through the cursor sync of uPlot,
@@ -259,7 +261,8 @@ byValue + bySeries).
     for each mark. On a scatter chart with more than 3,000 points, the emphasis changes only the color
     (`hoverLayerThreshold`).
 - **Hide in area** has three toggles, as core. `viz` removes the series from the
-  chart, and the series stays grey in the legend. `legend` removes the legend
+  chart, and the series stays grey in the legend (not on a number x axis, see
+  [xychart.md](./xychart.md)). `legend` removes the legend
   item. `tooltip` removes the tooltip row. A click on a legend item sets the
   same `viz` state.
 - **Annotations** draw on the time axis (line, bar and scatter) and on the candlestick
@@ -291,20 +294,38 @@ byValue + bySeries).
   triangle at a point, and a 5 px bar under a region, in the event color. A bar is 5 px
   wide or more, as core `getAnnoRegionBoxStyle`, so a short region and a cluster of
   annotations at one time have a marker. A hover on a
-  marker shows the annotation tooltip in Single and All mode: the time (a range for a
-  region), the title and the text as sanitized HTML, and the tags. A click pins the
-  tooltip. The markers are a `custom` series after the data series, so they are not in
-  the legend or in the All tooltip rows. The panel sets `setDataSupport({ annotations: true })`,
-  as core does. Without it, a Scenes dashboard removes `data.annotations` (tested on Grafana
-  13.1.0). Tests:
-  [canvas baseline](../../../lib/components/annotation-markers.canvas.test.tsx),
+  marker shows the annotation tooltip in each tooltip mode, also Hidden, as core: the time
+  (a range for a region), the title and the text as sanitized HTML, the tags, and the data
+  links of the annotation frame. In dashboard view, Grafana does not give the links to the
+  panel, so this panel and core show no links
+  ([grafana/grafana#119619](https://github.com/grafana/grafana/issues/119619)). The tooltip is
+  under the marker. A click pins the tooltip. The markers are a `custom` series after the data
+  series, so they are not in the legend or in the All tooltip rows. The panel sets
+  `setDataSupport({ annotations: true })`, as core does. Without it, a Scenes dashboard removes
+  `data.annotations` (tested on Grafana 13.1.0). Differences from core:
+  - The tooltip has no actions (#590).
+  - The markers are on the canvas, so the keyboard does not reach them. In core, a marker is a
+    button, and keyboard focus on it opens the tooltip.
+
+  The header of the tooltip has the state of an alert, for example `ALERTING`, before the time. An
+  alert is an event with an `alertId` or an `alertUID`. Under the text is the alert text: the error
+  or the matched values. One annotation with an alert text has no title, and an annotation of a
+  cluster has the two, as core. An event with a `login` and an `avatarUrl` has the avatar of the
+  author in the header. Grafana does not give the panel the `avatarUrl` of an annotation that it
+  saved, so this panel and core show no avatar for it (tested on Grafana 13.4.0). The standalone
+  renderer shows no avatar, because it makes no network request.
+
+  Tests: [canvas baseline](../../../lib/components/annotation-markers.canvas.test.tsx),
   [integration](../../../lib/components/annotation-markers.integration.test.tsx).
+
 - **Exemplars** draw on the time axis (line, bar and scatter) and on the candlestick axis
   ([candlestick.md](./candlestick.md)), as core `ExemplarsPlugin`: a diamond at the time and the value of each
   exemplar of each query, on the first y-axis. A marker has the color of the first series of its query with its
   labels, else of the first series of its query. When the legend hides a series of the query, only the exemplars
   with the labels of a drawn series show. A value out of the y range is at the edge of the plot, and the y-axis does not change. A hover on a marker shows
-  the fields of the exemplar and its data links in each tooltip mode, also Hidden, and a click pins the tooltip.
+  the fields of the exemplar and its data links in each tooltip mode, also Hidden. The tooltip is under the marker,
+  and it stays open while the pointer is on it, so the pointer can reach a link. A field with no value has no row,
+  unless it has a No value text. A click pins the tooltip.
   A number x-axis and a category x-axis draw none. Differences from core:
   - The center of the diamond is at the value. In core, the top of the diamond is at the value.
   - Core reads each annotation frame with the fields `Time` and `Value`. This panel reads the frames named `exemplar`.
@@ -348,12 +369,12 @@ byValue + bySeries).
   ctrl or cmd drag does not zoom. The editor has a required description and tags. Save
   sends the event to `PanelContext.onAnnotationCreate`. All of this is only on a time
   x-axis (the tests and the browser check use a line chart), and only when
-  `PanelContext.canAddAnnotations()` is true. The standalone renderer has no panel context, so it does not show the button.
+  `PanelContext.canAddAnnotations()` is true. The standalone renderer shows the button when the App can save
+  annotations, and its tags input does not list the existing tags. In Grafana, it lists them, as core.
   As in core, Grafana saves the panel id with the annotation, and the built-in layer
-  shows it only on that panel. Differences from core: the editor opens at the cursor
-  (core puts it under the plot), no marker shows the new annotation while the editor is
-  open, and the tags input does not list the existing tags. Candlestick does not add
-  annotations. Tests:
+  shows it only on that panel. Differences from core (#1307): the editor opens at the cursor
+  (core puts it under the plot), and no marker shows the new annotation while the editor is
+  open. Candlestick does not add annotations, because its x-axis is a category axis (#493). Tests:
   [integration](../../../lib/components/annotation-create.integration.test.tsx). Tested
   on Grafana 13.2.0. Dashboard: `provisioning/dashboards/cartesian/cartesian-annotations.json`.
 - **Edit and delete an annotation**, as core. The tooltip of a marker is under the marker, and
@@ -368,8 +389,8 @@ byValue + bySeries).
   opens the editor with the text and the tags, and Save sends the event to
   `PanelContext.onAnnotationUpdate`. Delete calls `PanelContext.onAnnotationDelete` with no
   confirmation, as core. The header is as core `AnnotationTooltipHeader` in Grafana 13.3: the
-  time in the monospace font at the regular weight, with a line under it. Difference from
-  core: the editor cannot change the time. The standalone renderer
+  time in the monospace font at the regular weight, with a line under it. As in core, the
+  editor cannot change the time. The standalone renderer
   gives no permission, so it shows no buttons. Tests:
   [tooltip](../../../lib/components/tooltip/EChartsTooltip.test.tsx),
   [editor](../../../lib/components/annotations/AnnotationEditor.test.tsx). Dashboard:
@@ -381,7 +402,7 @@ byValue + bySeries).
   the first start to the latest end, in the color of the first annotation. Its tooltip is as
   core `AnnotationTooltipCluster` in Grafana 13.3. The header has the time range, and the
   number of annotations at its right. Under it, each annotation has its own header (its
-  number, its time, and its "Edit" and "Delete" buttons) and its title, text and tags. The
+  number, avatar, alert state, time, "Edit" and "Delete" buttons), title, text, alert text and tags. The
   first annotation and each second one after it have a zebra background. The list scrolls
   when it is higher than 260 px. The 24 px are pixels of the plot without its axes, as core. The
   chart reads the plot width after each draw, so the first draw uses the chart width, and a
@@ -397,10 +418,6 @@ byValue + bySeries).
   [canvas baseline](../../../lib/components/annotation-options.canvas.test.tsx),
   [integration](../../../lib/components/annotation-options.integration.test.tsx).
   Dashboard: `provisioning/dashboards/cartesian/cartesian-annotations.json`.
-- Annotations: not supported yet. The
-  marker tooltip follows the cursor (core puts it under the marker),
-  has no data links, and does not show when the tooltip mode is Hidden (core shows it).
-  The standalone renderer (#261) does not draw annotations.
 
 ## ECharts API support
 
@@ -413,7 +430,7 @@ the registered runtime surface.
 | `series` (line)                                                                                | Supported       | `seriesType: line`; a panel can mix bar/scatter per field.                                                                                                                                                                                   |
 | `grid`                                                                                         | Supported       | Single cartesian grid; spacing adapts to stacked y-axes and legend.                                                                                                                                                                          |
 | `xAxis` / `yAxis`                                                                              | Supported       | X follows the data (time or category); one y-axis per field unit.                                                                                                                                                                            |
-| `tooltip`                                                                                      | Supported       | Rendered by a React `@grafana/ui` `VizTooltip` overlay; the (invisible) ECharts tooltip only drives hover + "All"-mode aggregation. Mode maps to `trigger` (item / axis / none). Supports pin, data links, ad-hoc filters, max width/height. |
+| `tooltip`                                                                                      | Supported       | Rendered by a React `@grafana/ui` `VizTooltip` overlay; the (invisible) ECharts tooltip only drives hover + category "All" tooltip. Mode maps to `trigger` (item / axis / none). Supports pin, data links, ad-hoc filters, max width/height. |
 | Tooltip: hover sort, hide zeros                                                                | Supported       | `tooltip.sort` / `tooltip.hideZeros` (Multi only)                                                                                                                                                                                            |
 | Tooltip: max width / height + scroll                                                           | Supported       | `tooltip.maxWidth` / `maxHeight` (React `VizTooltip`)                                                                                                                                                                                        |
 | Tooltip: click-to-pin, data links, ad-hoc filters                                              | Supported       | React `VizTooltip` footer (with "Add annotation")                                                                                                                                                                                            |
